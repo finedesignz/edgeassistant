@@ -929,6 +929,13 @@ function extractSignInUrl(seat, text) {
   return null;
 }
 
+// claude 2.1.x answers a refused pasted code with an error screen and then waits
+// on "Press Enter to retry" without exiting, so the flow must read it from the
+// stream or it hangs in signing-in until the timeout.
+function isSignInCodeRejected(text) {
+  return /That code wasn't accepted|OAuth error:/.test(stripAnsi(text));
+}
+
 function extractDeviceCode(text) {
   const clean = stripAnsi(text);
   if (!/https:\/\/[^\s]{4,}/.test(clean)) return null;
@@ -1063,6 +1070,7 @@ export {
   extractSetupToken,
   subjectMatchesPublisher,
   extractSignInUrl,
+  isSignInCodeRejected,
   extractDeviceCode,
   classifyStderr,
   parseClaudeStreamLine,

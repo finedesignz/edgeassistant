@@ -57,6 +57,15 @@ function makeChild() {
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Captured from claude 2.1.334 under node-pty (cols 4096) after a refused code;
+// the prompt box redraw is trimmed, nothing here is a real code or token.
+const CLAUDE_2_1_334_REJECTED =
+  "\x1b[38;2;255;255;255m\x1b[20;2H✻\x1b[m\x1b[38;2;255;107;128m\b✘\x1b[1COAuth error: " +
+  "That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier " +
+  "sign-in attempt. Sign in again to get a new code.\x1b[38;2;177;185;249m\x1b[22;2HPress" +
+  "\x1b[1m\x1b[1CEnter\x1b[22m to\x1b[1Cretry\x1b[m";
 
 function wrap(text, width) {
   const lines = [];
@@ -93,7 +102,7 @@ function makeClaudeHarness(overrides = {}) {
 }
 
 test("claude sign-in: allowed url opened, code written, token captured to the store only", async () => {
-  const h = makeClaudeHarness();
+  const h = makeClaudeHarness({ timeouts: { submitDelayMs: 5 } });
   const started = await h.signIn.start({ seat: "claude" });
   assert.equal(started.ok, true);
   assert.equal(h.ptyCalls[0].options.cols, 4096);
@@ -108,7 +117,9 @@ test("claude sign-in: allowed url opened, code written, token captured to the st
   assert.equal(h.events[0].kind, "browser");
 
   assert.deepEqual(h.signIn.submitCode({ seat: "claude", code: "AUTH-CODE#state" }), { ok: true });
-  assert.deepEqual(h.pty.writes, ["AUTH-CODE#state\r"]);
+  assert.deepEqual(h.pty.writes, ["AUTH-CODE#state"], "the Enter is written apart from the code");
+  await sleep(30);
+  assert.deepEqual(h.pty.writes, ["AUTH-CODE#state", "\r"]);
 
   h.pty.dataCb(`\x1b[1mYour token:\x1b[0m\r\n${wrap(TOKEN, 61)}\r\nStore it safely\r\n`);
   const result = await started.done;
@@ -121,6 +132,50 @@ test("claude sign-in: allowed url opened, code written, token captured to the st
   const surfaces = JSON.stringify([h.events, h.logs, started.ok, result]);
   assert.ok(!surfaces.includes(TOKEN));
   assert.ok(!surfaces.includes("sk-ant-oat01"));
+});
+
+test("claude sign-in: a long code is never sent in the same write as its Enter", async () => {
+  const h = makeClaudeHarness({ timeouts: { submitDelayMs: 5 } });
+  const started = await h.signIn.start({ seat: "claude" });
+  const code = `${"a1B2c3D4e5".repeat(9)}#${"Zz9".repeat(15)}`;
+  assert.deepEqual(h.signIn.submitCode({ seat: "claude", code }), { ok: true });
+  assert.deepEqual(h.pty.writes, [code]);
+  await sleep(40);
+  assert.deepEqual(h.pty.writes, [code, "\r"]);
+  await h.signIn.cancel("claude");
+  await started.done;
+});
+
+test("claude sign-in: a code the CLI refuses ends the flow as not-signed-in", async () => {
+  const h = makeClaudeHarness({ timeouts: { submitDelayMs: 5 } });
+  const started = await h.signIn.start({ seat: "claude" });
+  // Output before any submit never counts as a refusal.
+  h.pty.dataCb(CLAUDE_2_1_334_REJECTED);
+  await tick();
+  assert.equal(h.signIn.isActive("claude"), true);
+  h.signIn.submitCode({ seat: "claude", code: "FAKE-CODE#state" });
+  h.pty.dataCb(CLAUDE_2_1_334_REJECTED);
+  assert.deepEqual(await started.done, { ok: false, code: "not-signed-in" });
+  assert.ok(h.pty.killed >= 1);
+  assert.deepEqual(h.saved, []);
+});
+
+test("claude 2.1.334 prints a short opaque authorize url (hyperlink plus plain copy) that is opened whole", () => {
+  const handle = `${"aB3dE6gH9jK2mN5pQ8sT1vW4xY7zC0eF3hJ6kM9n".slice(0, 20)}-${"R2tU5wX8yA1cD4fG7iL0".slice(0, 20)}`;
+  const url = `https://claude.ai/oauth/authorize?${handle}`;
+  const raw =
+    "\x1b[20;2HBrowser didn't open?\x1b[1CUse the URL\x1b[1Cbelow\x1b[1Cto\x1b[1Csign\x1b[1Cin" +
+    `\x1b]8;id=u-1abc%15355855499127834462;${url}\x1b\\\x1b[22;1H${url}\x1b]8;;\x1b\\` +
+    "\x1b[24;2HHold\x1b[1CShift\x1b[26;2HPaste\x1b[1Ccode\x1b[1Chere\x1b[1Cif\x1b[1Cprompted";
+  assert.equal(policy.extractSignInUrl("claude", raw), url);
+  // Without the hyperlink wrapper the plain copy alone yields the same address.
+  assert.equal(policy.extractSignInUrl("claude", raw.replace(/\x1b\]8;[^\x1b]*\x1b\\/g, "")), url);
+});
+
+test("isSignInCodeRejected matches the 2.1.334 error screen and nothing else", () => {
+  assert.equal(policy.isSignInCodeRejected(CLAUDE_2_1_334_REJECTED), true);
+  assert.equal(policy.isSignInCodeRejected("Finishing sign-in…"), false);
+  assert.equal(policy.isSignInCodeRejected(""), false);
 });
 
 test("claude sign-in: a token split across pty chunks at every boundary is saved whole", async () => {
