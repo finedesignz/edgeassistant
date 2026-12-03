@@ -12,6 +12,7 @@ const { defaultKillTree } = require("./llmCliRunner");
 const BUFFER_CAP = 64 * 1024;
 const CODE_MAX = 512;
 const PTY_COLS = 4096; // wide enough that the CLI never wraps the long token
+const CODE_SUBMIT_DELAY_MS = 250;
 const AGY_GUIDE_KEY = "llmCli.signIn.agyTerminalGuide";
 
 // Table-derived launch of agy in its own visible terminal. Linux has no
@@ -39,7 +40,7 @@ function createSignIn({
   emit = () => {},
   timeouts = {},
 } = {}) {
-  const limits = { ...policy.TIMEOUTS, ...timeouts };
+  const limits = { submitDelayMs: CODE_SUBMIT_DELAY_MS, ...policy.TIMEOUTS, ...timeouts };
   const flows = new Map(); // seat -> { cancel, write, done }
   let codexLogoutSupported = null; // cached result of `codex logout --help`
 
@@ -83,6 +84,7 @@ function createSignIn({
     flow.done = new Promise((resolve) => {
       let buffer = "";
       let urlOpened = false;
+      let submitted = false;
       let settled = false;
       const timer = setTimeout(() => finish({ code: "timeout" }), limits.signInMs);
 
@@ -133,6 +135,10 @@ function createSignIn({
             surfacePrompt("claude", { kind: "browser", url, awaitingCode: true });
           }
         }
+        if (submitted && policy.isSignInCodeRejected(buffer)) {
+          void finish({ code: "not-signed-in" });
+          return;
+        }
         captureToken(false);
       });
       pty.onExit(() => {
@@ -142,7 +148,21 @@ function createSignIn({
         if (!settled) void finish({ code: "not-signed-in" });
       });
       flow.cancel = () => void finish({ code: "killed" });
-      flow.write = (text) => pty.write(text);
+      // claude 2.1.x reads a longer chunk as a paste and swallows an Enter that
+      // arrives in the same chunk, so the code and the Enter are written apart.
+      flow.write = (code) => {
+        submitted = true;
+        buffer = "";
+        pty.write(code);
+        setTimeout(() => {
+          if (settled) return;
+          try {
+            pty.write("\r");
+          } catch {
+            // Already exited.
+          }
+        }, limits.submitDelayMs);
+      };
     }).finally(() => flows.delete("claude"));
     return { ok: true, done: flow.done };
   }
@@ -272,7 +292,7 @@ function createSignIn({
     }
     // eslint-disable-next-line no-control-regex
     if (/[\x00-\x1f\x7f]/.test(code)) return { ok: false, code: "invalid-input" };
-    flow.write(`${code}\r`);
+    flow.write(code);
     return { ok: true };
   }
 
