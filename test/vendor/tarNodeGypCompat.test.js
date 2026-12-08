@@ -43,7 +43,10 @@ test("extract({ file }) still resolves as a promise", async (t) => {
 
 test("a corrupt stream rejects instead of hanging", async () => {
   await assert.rejects(
-    pipeline(Readable.from([Buffer.from("not a tar archive at all".repeat(40))]), compat.extract({ cwd: os.tmpdir() })),
+    pipeline(
+      Readable.from([Buffer.from("not a tar archive at all".repeat(40))]),
+      compat.extract({ cwd: os.tmpdir() })
+    ),
     Error
   );
 });
