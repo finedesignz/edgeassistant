@@ -1,0 +1,8 @@
+{
+  "name": "tar-node-gyp-compat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lets node-gyp's stream-style tar.extract() run on tar 8, whose extract takes the archive as an input option.",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}
