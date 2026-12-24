@@ -107,7 +107,14 @@ class TitaniumSession extends EventEmitter {
   async startSignIn() {
     const url = this.buildSignIn();
     this.lastError = null;
-    await this.openExternal(url);
+    const generation = this.generation;
+    try {
+      await this.openExternal(url);
+    } catch (error) {
+      if (generation !== this.generation) return { started: false, error: "superseded" };
+      this.pending = null;
+      return { started: false, error: this.fail("browser_open_failed", error).error };
+    }
     this.emit("changed", this.getState());
     return { started: true };
   }
@@ -133,6 +140,9 @@ class TitaniumSession extends EventEmitter {
     this.pending = null; // single use, whatever happens next
     const generation = this.generation;
 
+    // A newer sign-in or a sign-out owns the state now, so neither this attempt's
+    // session nor its error may replace it.
+    const superseded = () => generation !== this.generation;
     let body;
     try {
       const response = await this.fetchImpl(new URL("/api/exchange", this.config.portalUrl), {
@@ -146,11 +156,12 @@ class TitaniumSession extends EventEmitter {
         signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
       });
       body = await response.json().catch(() => null);
+      if (superseded()) return { ok: false, error: "superseded" };
       if (!response.ok) return this.fail(body?.error || `exchange_http_${response.status}`);
     } catch (error) {
+      if (superseded()) return { ok: false, error: "superseded" };
       return this.fail("exchange_unreachable", error);
     }
-    if (generation !== this.generation) return { ok: false, error: "superseded" };
     if (!body || typeof body.email !== "string" || !body.email) {
       return this.fail("exchange_malformed");
     }
@@ -236,22 +247,31 @@ class TitaniumSession extends EventEmitter {
     this.session = null;
     this.pending = null;
     this.lastError = null;
+    this.removeFile();
+    this.emit("changed", this.getState());
+    return this.getState();
+  }
+
+  removeFile() {
     try {
       this.fs.rmSync(this.filePath, { force: true });
     } catch {}
-    this.emit("changed", this.getState());
-    return this.getState();
   }
 
   persist() {
     if (!this.session || !this.filePath) return;
     try {
       const data = this.encrypt(JSON.stringify(this.session));
-      if (!data) return; // no OS encryption available: keep the session in memory only
-      this.fs.writeFileSync(this.filePath, data, { mode: 0o600 });
+      if (data) {
+        this.fs.writeFileSync(this.filePath, data, { mode: 0o600 });
+        return;
+      }
+      // No OS encryption available: keep the session in memory only.
     } catch (error) {
       this.logger?.warn?.("Could not save Titanium session", { error: error?.message }, "titanium");
     }
+    // Not saved: a file from an earlier sign-in would restore that account on restart.
+    this.removeFile();
   }
 
   load() {

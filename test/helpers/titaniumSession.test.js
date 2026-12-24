@@ -306,3 +306,73 @@ test("a response whose appSlug is missing or different is rejected and stores no
     assert.equal(fs.existsSync(session.filePath), false);
   }
 });
+
+test("an exchange that fails after a sign-out or a newer sign-in reports no error", async () => {
+  for (const failure of ["http", "network"]) {
+    for (const next of ["sign-out", "sign-in"]) {
+      let release;
+      const gate = new Promise((resolve) => (release = resolve));
+      const { session, opened } = makeSession({ exchange: () => ({ body: {} }) });
+      session.fetchImpl = async () => {
+        await gate;
+        if (failure === "network") throw new Error("offline");
+        return { ok: false, status: 400, json: async () => ({ error: "act_expired" }) };
+      };
+      await session.startSignIn();
+      const inFlight = session.handleCallback(callbackFor(opened[0], { act: "act_old" }));
+      if (next === "sign-out") session.signOut();
+      else await session.startSignIn();
+      release();
+      assert.deepEqual(await inFlight, { ok: false, error: "superseded" }, `${failure} ${next}`);
+      assert.equal(session.getState().error, null, `${failure} ${next}`);
+      assert.equal(session.getState().pending, next === "sign-in", `${failure} ${next}`);
+    }
+  }
+});
+
+test("a new account that can't be saved never leaves the previous one to restore", async () => {
+  for (const failure of ["encryption unavailable", "encryption throws", "write fails"]) {
+    let email = "first@b.test";
+    const { session, opened } = makeSession({
+      exchange: () => ({ body: { licenseKey: null, email } }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    assert.equal(fs.existsSync(session.filePath), true);
+
+    if (failure === "encryption unavailable") session.encrypt = () => null;
+    if (failure === "encryption throws") {
+      session.encrypt = () => {
+        throw new Error("keychain locked");
+      };
+    }
+    if (failure === "write fails") {
+      session.fs = {
+        ...fs,
+        writeFileSync: () => {
+          throw new Error("ENOSPC");
+        },
+      };
+    }
+    email = "second@b.test";
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+    assert.equal(session.getState().email, "second@b.test", failure);
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().signedIn, false, failure);
+  }
+});
+
+test("a browser that won't open ends the attempt with an error, not a pending sign-in", async () => {
+  const { session } = makeSession({ exchange: () => ({ body: {} }) });
+  const states = [];
+  session.on("changed", (state) => states.push(state));
+  session.openExternal = async () => {
+    throw new Error("no handler for https");
+  };
+  assert.deepEqual(await session.startSignIn(), { started: false, error: "browser_open_failed" });
+  assert.equal(session.getState().pending, false);
+  assert.equal(session.getState().error, "browser_open_failed");
+  assert.equal(states.at(-1).error, "browser_open_failed");
+});
