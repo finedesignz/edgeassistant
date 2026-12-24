@@ -40,8 +40,7 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 - 06-04 not run: Slack/Linear/Google/Microsoft end-to-end OAuth, signed build with client ids, packaged-app web search turn. `verify-http-api` and `verify-scribe` are local-engine gates, not run against prod by design.
 - AUTH-01 open item: `titaniumwhisper-dev://auth` and `titaniumwhisper-staging://auth` not yet allowed in the titanium-licensing app row (memlog request 1795213470930-0).
 - End-to-end sign-in round trip and dictation with a real license key in the packaged app: UNPROVEN (needs a test license key).
-- Phase 1 criterion 3 PARTIAL: 20 Windows-only local test failures (`phases/04-leftovers-VERIFICATION.md`).
-- Phase 7 residual: note Share button still opens `ShareNoteDialog` with sync/link controls (FEAT-06 partial, `07-VERIFICATION.md`).
+- Phase 1 criterion 3 PARTIAL: Windows-only test failures (21 in the `test-windows` job on 2026-12-24). The `extractArchive` one was a product bug (inherited PowerShell 7 `PSModulePath`), fixed in PR #51. The rest are test portability: POSIX paths, Linux/macOS-only code, a mocked child without a pid, temp-dir cleanup.
 
 ## Blockers / External dependencies
 
