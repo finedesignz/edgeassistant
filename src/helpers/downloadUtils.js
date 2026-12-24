@@ -433,8 +433,9 @@ async function checkDiskSpace(directory, requiredBytes) {
   }
 }
 
+// PowerShell also ends a single-quoted string at a curly quote (U+2018 to U+201B).
 function escapePowerShellSingleQuoted(value) {
-  return String(value).replace(/'/g, "''");
+  return String(value).replace(/['\u2018-\u201B]/g, "$&$&");
 }
 
 // Windows PowerShell inherits PSModulePath when the app was started from
