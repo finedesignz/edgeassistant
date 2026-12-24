@@ -9,18 +9,27 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - shell: bash
         run: |
           cat > d.js <<'J'
           const {spawnSync}=require("child_process"),fs=require("fs"),os=require("os"),path=require("path");
           const q=s=>"'"+s.replace(/'/g,"''")+"'";
-          for(const [label,base] of [["short",os.tmpdir()],["long",fs.realpathSync.native(os.tmpdir())]])
-          for(const pre of ["Plain-","O'Brien-"]) for (const mk of [true,false]) {
-            const t=fs.mkdtempSync(path.join(base,pre)); fs.mkdirSync(path.join(t,"src")); fs.writeFileSync(path.join(t,"src","test-file.txt"),"hi");
-            const zip=path.join(t,"b.zip"),out=path.join(t,"out"); if(mk)fs.mkdirSync(out);
-            spawnSync("C:\\Windows\\System32\\tar.exe",["-a","-cf","b.zip","-C","src","test-file.txt"],{cwd:t});
-            const r=spawnSync("powershell",["-NoProfile","-Command",`Expand-Archive -Force -LiteralPath ${q(zip)} -DestinationPath ${q(out)}`],{encoding:"utf8"});
-            console.log("==",label,pre,"premade",mk,"zip",fs.existsSync(zip),"exit",r.status,"files",fs.existsSync(out)?fs.readdirSync(out,{recursive:true}):"none","\n",(r.stderr||"").slice(0,700));
+          const m=fs.readFileSync("test/helpers/extractArchive.test.js","utf8").match(/ZIP_FIXTURE_B64\s*=\s*([\s\S]*?);/)[1];
+          const fx=Buffer.from(eval(m),"base64");
+          console.log("PSModulePath",process.env.PSModulePath);
+          for(const pre of ["Plain-","O'Brien-"]) for(const clean of [false,true]) for(const stop of [false,true]){
+            const t=fs.mkdtempSync(path.join(os.tmpdir(),pre)),zip=path.join(t,"b.zip"),out=path.join(t,"out"); fs.writeFileSync(zip,fx); fs.mkdirSync(out);
+            const env={...process.env}; if(clean) for(const k of Object.keys(env)) if(/^psmodulepath$/i.test(k)) delete env[k];
+            const r=spawnSync("powershell",["-NoProfile","-Command",(stop?"$ErrorActionPreference='Stop'; ":"")+`Expand-Archive -Force -LiteralPath ${q(zip)} -DestinationPath ${q(out)}`],{encoding:"utf8",env});
+            console.log("==",pre,"cleanEnv",clean,"stop",stop,"exit",r.status,"files",fs.readdirSync(out),"\n",(r.stderr||"").slice(0,900));
           }
           J
-          node d.js
+      - name: from pwsh
+        shell: pwsh
+        run: node d.js
+      - name: from bash
+        shell: bash
+        run: node d.js
