@@ -50,7 +50,7 @@
 - [ ] **FEAT-03**: Google and Microsoft calendar connect work in fork builds (our OAuth client ids supplied at build)
 - [ ] **FEAT-04**: Connector logins are keyed to the Titanium account (stable id, IDP-32) and connectors work when signed in on a paid plan
 - [ ] **FEAT-05**: Assistant capability messages tell users to sign in with Titanium (not OpenWhispr) and never offer an action the user can't take
-- [ ] **FEAT-06**: Dropped cloud features (sync, cloud search, referral, leaderboard, enterprise console, mobile sync, developer integrations) are hidden with no dead entry points
+- [x] **FEAT-06**: Dropped cloud features (sync, cloud search, referral, leaderboard, enterprise console, mobile sync, developer integrations) are hidden with no dead entry points
 
 ### Operations (OPS)
 

@@ -151,5 +151,5 @@ Plans:
 | 4     | ✓      | 2/2   | merged (PR #11, #19, stt-api #26); real-license dictation unproven |
 | 5     | ✓      | 2/2   | merged (stt-api #27, #22) |
 | 6     | ◆      | 2/4   | 06-03 blocked (owner OAuth apps), 06-04 partial |
-| 7     | ✓      | 3/3   | merged (#21); FEAT-06 partial |
+| 7     | ✓      | 3/3   | merged (#21, share dialog gap closed in #28) |
 | 8     | ◆      | 3/4   | merged; 08-04 partial (live seat chat, consent dialog, sign-out unexercised) |
