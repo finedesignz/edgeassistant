@@ -444,7 +444,7 @@ test("agy opens its own terminal through a table-derived command and stays insta
     detector,
     tokenStore: {},
     platform: "win32",
-    env: ENV,
+    env: { ...ENV, GEMINI_API_KEY: "must-not-reach-agy" },
     emit: (event) => events.push(event),
   });
   const result = await signIn.start({ seat: "agy" });
@@ -452,6 +452,11 @@ test("agy opens its own terminal through a table-derived command and stays insta
   assert.deepEqual(spawnCalls[0].command, "cmd.exe");
   assert.deepEqual(spawnCalls[0].args, ["/c", "start", "", "C:\\bin\\agy.exe"]);
   assert.equal(spawnCalls[0].options.shell, false);
+  const childEnv = spawnCalls[0].options.env;
+  assert.ok(childEnv, "the child must not inherit the app's own env");
+  assert.equal("GEMINI_API_KEY" in childEnv, false);
+  assert.equal("ANTHROPIC_API_KEY" in childEnv, false);
+  assert.equal("NO_BROWSER" in childEnv, false, "this sign-in needs the browser");
   assert.equal(events[0].kind, "terminal-guide");
   assert.deepEqual(detector.applied, []); // state untouched until Test succeeds
 
