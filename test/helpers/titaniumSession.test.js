@@ -400,6 +400,34 @@ test("a late browser failure leaves a newer or completed sign-in alone", async (
   }
 });
 
+test("a write that stops halfway leaves the same account's saved file readable", async () => {
+  for (const step of ["write", "rename"]) {
+    const { session, opened, dir } = makeSession({
+      exchange: () => ({
+        body: { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY },
+      }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    session.fs = {
+      ...fs,
+      writeFileSync: (file, data, options) => {
+        fs.writeFileSync(file, step === "write" ? data.subarray(0, 5) : data, options);
+        if (step === "write") throw new Error("ENOSPC");
+      },
+      renameSync: () => {
+        throw new Error("EBUSY");
+      },
+    };
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().email, "a@b.test", step);
+    assert.deepEqual(fs.readdirSync(dir), ["titanium-session.bin"], step);
+  }
+});
+
 test("a failed save keeps the earlier file only for the same account and license", async () => {
   const cases = [
     { name: "same sign-in", second: { accountId: "acc_1", licenseKey: VALID_KEY }, kept: true },

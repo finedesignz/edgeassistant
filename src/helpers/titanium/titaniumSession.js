@@ -254,24 +254,29 @@ class TitaniumSession extends EventEmitter {
     return this.getState();
   }
 
-  removeFile() {
+  removeFile(filePath = this.filePath) {
     try {
-      this.fs.rmSync(this.filePath, { force: true });
+      this.fs.rmSync(filePath, { force: true });
     } catch {}
   }
 
   persist(previous = null) {
     if (!this.session || !this.filePath) return;
+    // Written beside the real file and renamed, so a write that stops halfway
+    // can't damage the earlier one.
+    const tempPath = `${this.filePath}.tmp`;
     try {
       const data = this.encrypt(JSON.stringify(this.session));
       if (data) {
-        this.fs.writeFileSync(this.filePath, data, { mode: 0o600 });
+        this.fs.writeFileSync(tempPath, data, { mode: 0o600 });
+        this.fs.renameSync(tempPath, this.filePath);
         return;
       }
       // No OS encryption available: keep the session in memory only.
     } catch (error) {
       this.logger?.warn?.("Could not save Titanium session", { error: error?.message }, "titanium");
     }
+    this.removeFile(tempPath);
     // Not saved. The earlier file may stay only if it restores the same account and
     // license; any other one would bring back the wrong sign-in on restart.
     const { accountId, licenseKey } = this.session;
