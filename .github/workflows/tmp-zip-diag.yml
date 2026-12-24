@@ -9,27 +9,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - shell: bash
-        run: |
-          cat > d.js <<'J'
-          const {spawnSync}=require("child_process"),fs=require("fs"),os=require("os"),path=require("path");
-          const q=s=>"'"+s.replace(/'/g,"''")+"'";
-          const m=fs.readFileSync("test/helpers/extractArchive.test.js","utf8").match(/ZIP_FIXTURE_B64\s*=\s*([\s\S]*?);/)[1];
-          const fx=Buffer.from(eval(m),"base64");
-          console.log("PSModulePath",process.env.PSModulePath);
-          for(const pre of ["Plain-","O'Brien-"]) for(const clean of [false,true]) for(const stop of [false,true]){
-            const t=fs.mkdtempSync(path.join(os.tmpdir(),pre)),zip=path.join(t,"b.zip"),out=path.join(t,"out"); fs.writeFileSync(zip,fx); fs.mkdirSync(out);
-            const env={...process.env}; if(clean) for(const k of Object.keys(env)) if(/^psmodulepath$/i.test(k)) delete env[k];
-            const r=spawnSync("powershell",["-NoProfile","-Command",(stop?"$ErrorActionPreference='Stop'; ":"")+`Expand-Archive -Force -LiteralPath ${q(zip)} -DestinationPath ${q(out)}`],{encoding:"utf8",env});
-            console.log("==",pre,"cleanEnv",clean,"stop",stop,"exit",r.status,"files",fs.readdirSync(out),"\n",(r.stderr||"").slice(0,900));
-          }
-          J
       - name: from pwsh
         shell: pwsh
-        run: node d.js
-      - name: from bash
-        shell: bash
-        run: node d.js
+        run: |
+          @'
+          const {spawnSync}=require("child_process");
+          const cmds={cim:"Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name",json:"@{a=1} | ConvertTo-Json -Compress",sig:"Get-AuthenticodeSignature -LiteralPath C:\\Windows\\System32\\cmd.exe | ForEach-Object { [string]$_.Status }",hash:"(Get-FileHash C:\\Windows\\System32\\cmd.exe).Algorithm",irm:"(irm https://api.github.com/zen).Length -gt 0",addtype:"Add-Type -TypeDefinition 'public class KB { public static int X() { return 7; } }'; [KB]::X()"};
+          for(const clean of [false,true]) for(const [n,c] of Object.entries(cmds)){
+            const env={...process.env}; if(clean) for(const k of Object.keys(env)) if(/^psmodulepath$/i.test(k)) delete env[k];
+            const r=spawnSync("powershell.exe",["-NoProfile","-NonInteractive","-Command",c],{encoding:"utf8",env});
+            console.log("==",clean?"clean":"inherited",n,"exit",r.status,JSON.stringify((r.stdout||"").trim().slice(0,80)),JSON.stringify((r.stderr||"").slice(0,200)));
+          }
+          '@ | Set-Content d.js
+          node d.js
