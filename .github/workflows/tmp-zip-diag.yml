@@ -1,0 +1,26 @@
+name: tmp-zip-diag
+on:
+  push:
+    branches: [claude/windows-zip-extract-silent-fail]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          cat > d.js <<'J'
+          const {spawnSync}=require("child_process"),fs=require("fs"),os=require("os"),path=require("path");
+          const q=s=>"'"+s.replace(/'/g,"''")+"'";
+          for(const [label,base] of [["short",os.tmpdir()],["long",fs.realpathSync.native(os.tmpdir())]])
+          for(const pre of ["Plain-","O'Brien-"]) for (const mk of [true,false]) {
+            const t=fs.mkdtempSync(path.join(base,pre)); fs.mkdirSync(path.join(t,"src")); fs.writeFileSync(path.join(t,"src","test-file.txt"),"hi");
+            const zip=path.join(t,"b.zip"),out=path.join(t,"out"); if(mk)fs.mkdirSync(out);
+            spawnSync("C:\\Windows\\System32\\tar.exe",["-a","-cf","b.zip","-C","src","test-file.txt"],{cwd:t});
+            const r=spawnSync("powershell",["-NoProfile","-Command",`Expand-Archive -Force -LiteralPath ${q(zip)} -DestinationPath ${q(out)}`],{encoding:"utf8"});
+            console.log("==",label,pre,"premade",mk,"zip",fs.existsSync(zip),"exit",r.status,"files",fs.existsSync(out)?fs.readdirSync(out,{recursive:true}):"none","\n",(r.stderr||"").slice(0,700));
+          }
+          J
+          node d.js
