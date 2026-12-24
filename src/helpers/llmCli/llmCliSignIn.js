@@ -247,8 +247,9 @@ function createSignIn({
   function startAgyTerminal(exe) {
     const launch = agyTerminalLaunch(platform, exe);
     if (launch) {
-      // No API key may reach agy, or it could use that instead of the Google
-      // sign-in. NO_BROWSER is for its headless runs; signing in needs the browser.
+      // Keep API keys away from agy, or it could use one instead of the Google
+      // sign-in. On macOS a Terminal that is already running, or a shell profile,
+      // may still supply its own. NO_BROWSER is for headless runs only.
       const childEnv = policy.buildChildEnv("agy", env);
       delete childEnv.NO_BROWSER;
       try {

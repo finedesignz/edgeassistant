@@ -376,3 +376,48 @@ test("a browser that won't open ends the attempt with an error, not a pending si
   assert.equal(session.getState().error, "browser_open_failed");
   assert.equal(states.at(-1).error, "browser_open_failed");
 });
+
+test("a late browser failure leaves a newer or completed sign-in alone", async () => {
+  for (const next of ["sign-in", "completed"]) {
+    const { session, opened } = makeSession({
+      exchange: () => ({ body: { licenseKey: null, email: "a@b.test" } }),
+    });
+    const openNormally = session.openExternal;
+    let reject;
+    session.openExternal = (url) => {
+      opened.push(url);
+      return new Promise((_resolve, rej) => (reject = rej));
+    };
+    const first = session.startSignIn();
+    session.openExternal = openNormally;
+    if (next === "sign-in") await session.startSignIn();
+    else await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    reject(new Error("no handler for https"));
+    assert.deepEqual(await first, { started: false, error: "superseded" }, next);
+    assert.equal(session.getState().error, null, next);
+    assert.equal(session.getState().pending, next === "sign-in", next);
+    assert.equal(session.getState().signedIn, next === "completed", next);
+  }
+});
+
+test("a failed save keeps the earlier file only for the same account and license", async () => {
+  const cases = [
+    { name: "same sign-in", second: { accountId: "acc_1", licenseKey: VALID_KEY }, kept: true },
+    { name: "license gone", second: { accountId: "acc_1", licenseKey: null }, kept: false },
+    { name: "other account", second: { accountId: "acc_2", licenseKey: VALID_KEY }, kept: false },
+    { name: "unbound", second: { licenseKey: VALID_KEY }, kept: false },
+  ];
+  for (const { name, second, kept } of cases) {
+    let body = { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY };
+    const { session, opened } = makeSession({ exchange: () => ({ body }) });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    body = { email: "a@b.test", ...second };
+    session.encrypt = () => null;
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().signedIn, kept, name);
+  }
+});

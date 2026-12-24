@@ -107,11 +107,12 @@ class TitaniumSession extends EventEmitter {
   async startSignIn() {
     const url = this.buildSignIn();
     this.lastError = null;
-    const generation = this.generation;
+    const attempt = this.pending;
     try {
       await this.openExternal(url);
     } catch (error) {
-      if (generation !== this.generation) return { started: false, error: "superseded" };
+      // Signed out, restarted or already completed: this attempt has nothing to end.
+      if (this.pending !== attempt) return { started: false, error: "superseded" };
       this.pending = null;
       return { started: false, error: this.fail("browser_open_failed", error).error };
     }
@@ -176,9 +177,10 @@ class TitaniumSession extends EventEmitter {
       accountId: cleanAccountId(body.accountId),
       signedInAt: new Date(this.now()).toISOString(),
     };
+    const previous = this.session;
     this.session = session;
     this.lastError = null;
-    this.persist();
+    this.persist(previous);
     const state_ = this.getState();
     this.emit("changed", state_);
     return { ok: true, state: state_ };
@@ -258,7 +260,7 @@ class TitaniumSession extends EventEmitter {
     } catch {}
   }
 
-  persist() {
+  persist(previous = null) {
     if (!this.session || !this.filePath) return;
     try {
       const data = this.encrypt(JSON.stringify(this.session));
@@ -270,8 +272,12 @@ class TitaniumSession extends EventEmitter {
     } catch (error) {
       this.logger?.warn?.("Could not save Titanium session", { error: error?.message }, "titanium");
     }
-    // Not saved: a file from an earlier sign-in would restore that account on restart.
-    this.removeFile();
+    // Not saved. The earlier file may stay only if it restores the same account and
+    // license; any other one would bring back the wrong sign-in on restart.
+    const { accountId, licenseKey } = this.session;
+    const sameSignIn =
+      accountId && previous?.accountId === accountId && previous.licenseKey === licenseKey;
+    if (!sameSignIn) this.removeFile();
   }
 
   load() {
