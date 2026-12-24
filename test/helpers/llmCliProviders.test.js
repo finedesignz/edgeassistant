@@ -116,6 +116,16 @@ test("child env removes every scrub key, keeps PATH and CODEX_HOME", () => {
   assert.strictEqual(env.CODEX_HOME, "/x/codex");
 });
 
+test("no seat's child env inherits PSModulePath, whatever its casing", () => {
+  for (const seat of ["claude", "codex", "grok", "agy"]) {
+    for (const name of ["PSModulePath", "PSMODULEPATH"]) {
+      const env = mod.buildChildEnv(seat, { Path: "C:\\Windows", [name]: "C:\\PowerShell\\7" });
+      assert.strictEqual(env.Path, "C:\\Windows");
+      assert.ok(!(name in env), `${seat} ${name}`);
+    }
+  }
+});
+
 test("classifyCodexStatus", () => {
   assert.deepStrictEqual(
     mod.classifyCodexStatus({ exitCode: 0, text: "Logged in using ChatGPT" }),
