@@ -6,9 +6,9 @@ project_code: TIWH
 current_phase: 7
 current_phase_name: "Connectors on Titanium accounts"
 status: milestone_complete_with_gaps
-last_updated: "2026-11-20"
-last_activity: 2026-11-20
-last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, AUTH-01 dev/staging schemes, E2E sign-in unproven"
+last_updated: "2026-12-24"
+last_activity: 2026-12-24
+last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, E2E sign-in unproven"
 progress:
   total_phases: 7
   completed_phases: 7
@@ -39,7 +39,6 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 
 - 06-03 own OAuth clients (Google, Microsoft, Slack, Linear): BLOCKED at 12b gate 4; Pass items `edgeassistant-oauth-{google,entra,slack,linear}` absent (confirmed 2026-11-20 with `pass-keys`). Build ships without client ids; calendars show Connect without client ids. FEAT-03 unmet, FEAT-02 end-to-end unproven. See `06-03-SUMMARY.md`.
 - 06-04 not run: Slack/Linear/Google/Microsoft end-to-end OAuth, signed build with client ids, packaged-app web search turn. `verify-http-api` and `verify-scribe` are local-engine gates, not run against prod by design.
-- AUTH-01 open item: `titaniumwhisper-dev://auth` and `titaniumwhisper-staging://auth` not yet allowed in the titanium-licensing app row (memlog request 1795213470930-0).
 - End-to-end sign-in round trip and dictation with a real license key in the packaged app: UNPROVEN (needs a test license key).
 - Phase 1 criterion 3 PARTIAL: Windows-only test failures (21 in the `test-windows` job on 2026-12-24). The `extractArchive` one was a product bug (inherited PowerShell 7 `PSModulePath`), fixed in PR #51. The rest are test portability: POSIX paths, Linux/macOS-only code, a mocked child without a pid, temp-dir cleanup.
 
