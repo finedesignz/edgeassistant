@@ -32,6 +32,7 @@ import { cloudFeatureVisible } from "../config/cloudFeatures";
 import { usePlansBillingRequest } from "./settings/billing/usePlansBillingRequest";
 import { useAuth } from "../hooks/useAuth";
 import { workspaceCan } from "../lib/capabilities";
+import { usesWorkspacePlanCard } from "../lib/workspacePlanCard";
 import { settingsWorkspace } from "../lib/workspaceSwitcher";
 import {
   buildSettingsNav,
@@ -71,10 +72,6 @@ export default function SettingsModal({
 }: SettingsModalProps): React.ReactElement | null {
   const requestedSection = useStore(navigation, (state) => state.section);
   const requestedSubTab = useStore(navigation, (state) => state.requestedSubTab);
-  const speechTab = useStore(navigation, (state) => state.speechTab);
-  const llmTab = useStore(navigation, (state) => state.llmTab);
-  const selectSpeechTab = useStore(navigation, (state) => state.selectSpeechTab);
-  const selectLlmTab = useStore(navigation, (state) => state.selectLlmTab);
   const openSettings = useStore(navigation, (state) => state.openSettings);
   // Takes the user to a teamspace in Notes; the control panel closes Settings.
   const onOpenTeamspace = useStore(navigation, (state) => state.openTeamspace) ?? undefined;
@@ -153,10 +150,18 @@ export default function SettingsModal({
 
   if (!activeSection) return null;
 
+  const widePlansBilling =
+    activeSection === "plansBilling" &&
+    (!activeWorkspace ||
+      (activeWorkspace.plan !== "enterprise" &&
+        workspaceCan(activeWorkspace, "manage_billing") &&
+        usesWorkspacePlanCard(activeWorkspace)));
+
   return (
     <SidebarModal<SettingsSectionType>
       open
       onOpenChange={onOpenChange}
+      wide={widePlansBilling}
       title={t("settingsModal.title")}
       sidebarItems={sidebarItems}
       activeSection={activeSection}
@@ -178,13 +183,10 @@ export default function SettingsModal({
       }
     >
       <SettingsPage
+        navigation={navigation}
         activeSection={activeSection}
         onNavigateToSection={handleSectionChange}
         initialSubTab={requestedSubTab ?? undefined}
-        speechTab={speechTab ?? undefined}
-        onSpeechTabChange={selectSpeechTab}
-        llmTab={llmTab ?? undefined}
-        onLlmTabChange={selectLlmTab}
         onOpenTeamspace={onOpenTeamspace}
         billingRequest={billingRequest}
         onBillingRequestChange={setBillingRequest}

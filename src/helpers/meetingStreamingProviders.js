@@ -1,6 +1,7 @@
 const OpenAIRealtimeStreaming = require("./openaiRealtimeStreaming");
 const AssemblyAiStreaming = require("./assemblyAiStreaming");
 const DeepgramStreaming = require("./deepgramStreaming");
+const { GeminiLiveStreaming } = require("./geminiLiveStreaming");
 const CortiStreaming = require("./cortiStreaming");
 const ElevenLabsStreaming = require("./elevenLabsStreaming");
 const { TinfoilRealtimeStreaming } = require("./tinfoilRealtimeStreaming");
@@ -15,6 +16,7 @@ const STREAMING_CLIENT_BY_PROVIDER = {
   "enterprise-realtime": OpenAIRealtimeStreaming,
   "assemblyai-realtime": AssemblyAiStreaming,
   "deepgram-realtime": DeepgramStreaming,
+  "gemini-realtime": GeminiLiveStreaming,
   "corti-realtime": CortiStreaming,
   "elevenlabs-realtime": ElevenLabsStreaming,
   "tinfoil-realtime": TinfoilRealtimeStreaming,
@@ -25,7 +27,11 @@ const STREAMING_CLIENT_BY_PROVIDER = {
 
 // Derived from the registry so an allowed provider can never lack a client
 // class and silently fall through to the OpenAI default.
-const ALLOWED_MEETING_PROVIDERS = new Set(["local", ...Object.keys(STREAMING_CLIENT_BY_PROVIDER)]);
+const ALLOWED_MEETING_PROVIDERS = new Set([
+  "local",
+  "self-hosted",
+  ...Object.keys(STREAMING_CLIENT_BY_PROVIDER),
+]);
 
 const getMeetingStreamingClient = (provider) => {
   const StreamingClient = STREAMING_CLIENT_BY_PROVIDER[provider];
@@ -55,6 +61,7 @@ const getMeetingConnectionKey = (
   JSON.stringify({
     provider: options.provider,
     model: options.model,
+    baseUrl: options.baseUrl,
     language: options.language,
     mode: options.mode,
     sarvamMode: options.sarvamMode,

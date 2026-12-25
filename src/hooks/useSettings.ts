@@ -4,6 +4,7 @@ import {
   useSettingsStore,
   initializeSettings,
   selectLocalServerPrefs,
+  selectDictationSpeechPrefs,
 } from "../stores/settingsStore";
 import logger from "../utils/logger";
 import { startCleanupSeeding } from "../config/forkCleanupSeed";
@@ -160,7 +161,7 @@ function useSettingsLifecycle(): AutoLearnCorrectionsValue {
   const cleanupSeedRequested = useRef(false);
 
   // One-time initialization: sync API keys, dictation key, activation mode,
-  // UI language, and dictionary from the main process / SQLite.
+  // and dictionary from the main process / SQLite.
   useEffect(() => {
     // Fork: only the run that really initialized seeds, once the saved keys have been read.
     const firstRun = !cleanupSeedRequested.current;
@@ -241,23 +242,22 @@ function useSettingsLifecycle(): AutoLearnCorrectionsValue {
 
   // Sync startup pre-warming preferences to main process. Every window sends
   // policy-effective local models for all scopes before main decides to stop the shared server.
-  const useLocalWhisper = useSettingsStore((settings) => settings.useLocalWhisper);
-  const localTranscriptionProvider = useSettingsStore(
-    (settings) => settings.localTranscriptionProvider
-  );
-  const whisperModel = useSettingsStore((settings) => settings.whisperModel);
-  const parakeetModel = useSettingsStore((settings) => settings.parakeetModel);
-  const cohereModel = useSettingsStore((settings) => settings.cohereModel);
   const preferredLanguage = useSettingsStore((settings) => settings.preferredLanguage);
   const keepLocalModelLoaded = useSettingsStore((settings) => settings.keepLocalModelLoaded);
   const policySnapshot = usePolicySnapshot();
+  const dictationSpeechPrefs = useSettingsStore(
+    useShallow((state) => selectDictationSpeechPrefs(state, policySnapshot))
+  );
   const localServerPrefs = useSettingsStore(
     useShallow((state) => selectLocalServerPrefs(state, policySnapshot))
   );
   // Also observe managed route changes, which change these prefs without a settings
   // write, so assigning or removing a managed provider updates the main process.
   useEnterpriseIdentityStore(
-    useShallow(() => selectLocalServerPrefs(useSettingsStore.getState(), policySnapshot))
+    useShallow(() => ({
+      ...selectLocalServerPrefs(useSettingsStore.getState(), policySnapshot),
+      ...selectDictationSpeechPrefs(useSettingsStore.getState(), policySnapshot),
+    }))
   );
   const localCleanupPrompt = useSettingsStore((state) => {
     if (
@@ -316,17 +316,9 @@ function useSettingsLifecycle(): AutoLearnCorrectionsValue {
   useEffect(() => {
     if (typeof window === "undefined" || !window.electronAPI?.syncStartupPreferences) return;
 
-    const model =
-      localTranscriptionProvider === "nvidia"
-        ? parakeetModel
-        : localTranscriptionProvider === "cohere"
-          ? cohereModel
-          : whisperModel;
     window.electronAPI
       .syncStartupPreferences({
-        useLocalWhisper,
-        localTranscriptionProvider,
-        model: model || undefined,
+        ...dictationSpeechPrefs,
         language: preferredLanguage || undefined,
         ...localServerPrefs,
         localCleanupPrompt,
@@ -341,11 +333,7 @@ function useSettingsLifecycle(): AutoLearnCorrectionsValue {
         )
       );
   }, [
-    useLocalWhisper,
-    localTranscriptionProvider,
-    whisperModel,
-    parakeetModel,
-    cohereModel,
+    dictationSpeechPrefs,
     preferredLanguage,
     localServerPrefs,
     localCleanupPrompt,
@@ -374,13 +362,3 @@ export function useAutoLearnCorrections(): AutoLearnCorrectionsValue {
   if (!value) throw new Error("useAutoLearnCorrections must be used within SettingsProvider");
   return value;
 }
-
-// Temporary compatibility hook for SettingsPage while section extraction lands in a follow-up PR.
-// Subscribes in the caller rather than SettingsProvider so unrelated views do not re-render.
-export function useSettings() {
-  const autoLearn = useAutoLearnCorrections();
-  const store = useSettingsStore();
-  return { ...store, ...autoLearn };
-}
-
-export type SettingsValue = ReturnType<typeof useSettings>;

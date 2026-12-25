@@ -33,7 +33,7 @@ const MOUNT_SITES = [
   {
     file: "src/components/ControlPanel.tsx",
     id: "teamJoin",
-    anchor: "isSignedIn && !invitationToken",
+    anchor: "user?.emailVerified !== false",
   },
   // InsightsView computes the gate once (leaderboardVisible); the trigger, the content and
   // the active tab all render under it.

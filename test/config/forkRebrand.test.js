@@ -56,7 +56,7 @@ test("renderer entry title and brand-bearing app icon use the new name", () => {
 
 test("audioManager default agent-name fallback uses the fork brand, not a literal", () => {
   const src = fs.readFileSync(path.join(ROOT, "src", "helpers", "audioManager.js"), "utf8");
-  assert.match(src, /import \{ BRAND_NAME \} from "\.\.\/config\/forkRuntime"/);
+  assert.match(src, /import \{ BRAND_NAME, [^}]+\} from "\.\.\/config\/forkRuntime"/);
   assert.match(src, /getAgentName\(\) : BRAND_NAME;/);
   assert.doesNotMatch(src, /getAgentName\(\) : "OpenWhispr"/);
 });

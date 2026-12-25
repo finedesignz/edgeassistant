@@ -7,6 +7,7 @@ const debugLogger = require("./debugLogger");
 const { isValidPolicyShape } = require("./policyValidation");
 const { registryData } = require("../models/registryData.js");
 const { LLM_CLI_PROVIDERS } = require("./llmCliProviders.js");
+const { windowsPowerShellEnv } = require("./windowsPowerShell");
 
 const execute = promisify(execFile);
 const DEVICE_KEYS = ["Policy", "RequireSignIn", "AuditLogPath", "DisableMeetingRecording"];
@@ -302,6 +303,7 @@ async function readRegistryWithPowerShell(run) {
     await run(powershell, ["-NoProfile", "-NonInteractive", "-Command", script], {
       timeout: READER_TIMEOUT_MS * 2,
       windowsHide: true,
+      env: windowsPowerShellEnv(),
     });
     return JSON.parse((await fs.promises.readFile(file, "utf8")).replace(/^\uFEFF/, ""));
   } finally {

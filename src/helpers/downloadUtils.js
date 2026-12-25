@@ -7,6 +7,8 @@ const { execFile } = require("child_process");
 const { pipeline } = require("stream");
 const debugLogger = require("./debugLogger");
 const { runSystemTar } = require("./systemTar");
+const { TIMEOUTS } = require("../utils/process");
+const { windowsPowerShellEnv } = require("./windowsPowerShell");
 
 const USER_AGENT = "OpenWhispr/1.0";
 // Only the main-process model/resource download helpers use this partition.
@@ -474,15 +476,6 @@ function escapePowerShellSingleQuoted(value) {
   return String(value).replace(/['\u2018-\u201B]/g, "$&$&");
 }
 
-// Windows PowerShell inherits PSModulePath when the app was started from
-// PowerShell 7, loads that version's incompatible Archive module, and fails.
-// Without the variable it falls back to its own default module path.
-function windowsPowerShellEnv(env = process.env) {
-  return Object.fromEntries(
-    Object.entries(env).filter(([name]) => name.toLowerCase() !== "psmodulepath")
-  );
-}
-
 async function extractZipWindows(zipPath, destDir) {
   try {
     await runSystemTar(zipPath, destDir);
@@ -493,15 +486,14 @@ async function extractZipWindows(zipPath, destDir) {
 
   // Expand-Archive reports some failures as non-terminating errors, which exit 0.
   const command =
-    "$ErrorActionPreference = 'Stop'; " +
     `Expand-Archive -Force -LiteralPath '${escapePowerShellSingleQuoted(zipPath)}' ` +
-    `-DestinationPath '${escapePowerShellSingleQuoted(destDir)}'`;
+    `-DestinationPath '${escapePowerShellSingleQuoted(destDir)}' -ErrorAction Stop`;
 
   return new Promise((resolve, reject) => {
     execFile(
       "powershell",
-      ["-NoProfile", "-Command", command],
-      { env: windowsPowerShellEnv() },
+      ["-NoProfile", "-NonInteractive", "-Command", command],
+      { windowsHide: true, timeout: TIMEOUTS.INSTALL, env: windowsPowerShellEnv() },
       (psError) => {
         if (psError) reject(new Error(`Zip extraction failed: ${psError.message}`));
         else resolve();

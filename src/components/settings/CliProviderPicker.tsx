@@ -23,7 +23,7 @@ export default function CliProviderPicker({ scope, provider, model }: CliProvide
   if (seats.length === 0) {
     return (
       <div className="space-y-2 pt-1">
-        <p className="text-xs text-muted-foreground">{t("llmSubscriptions.picker.empty")}</p>
+        <p className="text-xs text-secondary">{t("llmSubscriptions.picker.empty")}</p>
         <Button
           type="button"
           size="sm"
@@ -43,8 +43,8 @@ export default function CliProviderPicker({ scope, provider, model }: CliProvide
 
   return (
     <div className="space-y-2 pt-1">
-      <h4 className="text-sm font-medium text-foreground">{t("llmSubscriptions.picker.group")}</h4>
-      <p className="text-xs text-muted-foreground">{t("llmSubscriptions.picker.helper")}</p>
+      <h4 className="text-sm font-medium text-primary">{t("llmSubscriptions.picker.group")}</h4>
+      <p className="text-xs text-secondary">{t("llmSubscriptions.picker.helper")}</p>
       <div className="flex flex-wrap items-center gap-2">
         {seats.map((seat) => (
           <Button
@@ -77,9 +77,7 @@ export default function CliProviderPicker({ scope, provider, model }: CliProvide
       </div>
       {active && (
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-muted-foreground">
-            {t("llmSubscriptions.picker.modelLabel")}
-          </span>
+          <span className="text-xs text-secondary">{t("llmSubscriptions.picker.modelLabel")}</span>
           <Select
             value={model || CLI_DEFAULT_MODEL}
             onValueChange={(value) => setResolvedLLMConfig(scope, { model: value })}
