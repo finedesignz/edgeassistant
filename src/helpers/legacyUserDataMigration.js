@@ -59,13 +59,14 @@ function profileInUse(dir, fsImpl) {
   let owner;
   try {
     owner = fsImpl.readlinkSync(path.join(dir, "SingletonLock"));
-  } catch {
-    return false;
+  } catch (error) {
+    // Only a missing lock shows that nothing runs.
+    return error.code !== "ENOENT";
   }
-  const [, host, pid] = /^(.*)-(\d+)$/.exec(owner) || [];
-  // Another machine's lock, on a shared home folder: Chromium also treats it as held.
-  if (host !== os.hostname()) return true;
   try {
+    const [, host, pid] = /^(.*)-(\d+)$/.exec(owner) || [];
+    // Another machine's lock, on a shared home folder: Chromium also treats it as held.
+    if (host !== os.hostname()) return true;
     process.kill(Number(pid), 0);
     return true;
   } catch (error) {
@@ -133,6 +134,11 @@ function migrateLegacyUserData({
     // Rename last, so a crash mid-copy never leaves a half-migrated profile in place.
     // The profile in use is set aside (never deleted) only once its replacement is ready.
     if (isRetry) {
+      // The copy can take minutes: the app may have started meanwhile.
+      if (profileInUse(targetDir, fsImpl)) {
+        fsImpl.rmSync(staging, { recursive: true, force: true });
+        return { migrated: false, reason: "in_use" };
+      }
       const aside = `${targetDir}.unmigrated-${now().getTime()}`;
       fsImpl.renameSync(targetDir, aside);
       setAside = aside;

@@ -255,3 +255,33 @@ test(
     assert.equal(launch().migrated, true);
   }
 );
+
+test("a lock that cannot be read counts as in use", () => {
+  const { launch, assertKept } = profileAfterFailedCopy();
+  const result = launch({
+    ...fs,
+    readlinkSync: () => {
+      throw Object.assign(new Error("I/O error"), { code: "EIO" });
+    },
+  });
+  assert.equal(result.reason, "in_use");
+  assertKept();
+});
+
+test(
+  "an app that starts while the retry is copying keeps its profile",
+  { skip: process.platform === "win32" },
+  () => {
+    const { target, launch, assertKept } = profileAfterFailedCopy();
+    const result = launch({
+      ...fs,
+      cpSync: (...args) => {
+        fs.cpSync(...args);
+        fs.symlinkSync(`${os.hostname()}-${process.pid}`, path.join(target, "SingletonLock"));
+      },
+    });
+    assert.equal(result.reason, "in_use");
+    assertKept();
+    assert.ok(fs.existsSync(`${target}.migration-pending`));
+  }
+);
