@@ -36,9 +36,17 @@ for arg in "$@"; do
   esac
 done
 
+# Lists the app's data folder plus what a failed migration set aside or left unfinished.
+data_paths() {
+  local path
+  for path in "$1/$data_folder" "$1/$data_folder".unmigrated-* "$1/$data_folder.migrating" "$1/$data_folder.migration-pending"; do
+    if [[ -e "$path" || -L "$path" ]]; then printf '%s\n' "$path"; fi
+  done
+}
+
 if [[ ${#homes[@]} -eq 0 ]]; then
   for home in /Users/*; do
-    [[ -d "$home/$data_folder" && ! -L "$home" ]] && homes+=("$home")
+    [[ -d "$home" && ! -L "$home" && -n "$(data_paths "$home")" ]] && homes+=("$home")
   done
 fi
 

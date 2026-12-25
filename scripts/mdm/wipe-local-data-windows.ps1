@@ -163,6 +163,35 @@ function Get-TempEntries([string]$DirPath) {
   }
 }
 
+# Profiles a failed migration set aside, and its unfinished copy.
+function Test-MigrationLeftover([string]$Name) {
+  $dataName = Split-Path $dataFolder -Leaf
+  return ($Name -like "$dataName.unmigrated-*") -or
+    ($Name -in @("$dataName.migrating", "$dataName.migration-pending"))
+}
+
+function Test-HasAppData([string]$UserDir) {
+  $dataPath = Join-Path $UserDir $dataFolder
+  if (Test-Path -LiteralPath $dataPath) { return $true }
+  $leftovers = Get-ChildItem -LiteralPath (Split-Path $dataPath) -Force -ErrorAction SilentlyContinue |
+    Where-Object { Test-MigrationLeftover $_.Name }
+  return [bool]$leftovers
+}
+
+function Clean-MigrationLeftovers([string]$DirPath) {
+  if (-not (Test-Path -LiteralPath $DirPath)) { return }
+  try {
+    $entries = Get-ChildItem -LiteralPath $DirPath -Force -ErrorAction Stop
+  } catch {
+    Write-Warning "Failed to list ${DirPath}: $_"
+    Mark-ProfileFailed
+    return
+  }
+  foreach ($entry in $entries) {
+    if (Test-MigrationLeftover $entry.Name) { Remove-SafeEntry $entry }
+  }
+}
+
 $usersRoot = (Get-ItemProperty -LiteralPath $profileList -Name ProfilesDirectory).ProfilesDirectory
 $userFolders = Get-ChildItem -LiteralPath $usersRoot -Directory -Force | Select-Object -ExpandProperty FullName
 
@@ -181,7 +210,7 @@ $profiles = if ($UserProfile) {
   }
 } else {
   $userFolders | Where-Object {
-    -not (Test-ReparsePoint $_) -and (Test-Path -LiteralPath (Join-Path $_ $dataFolder))
+    -not (Test-ReparsePoint $_) -and (Test-HasAppData $_)
   }
 }
 
@@ -210,14 +239,7 @@ foreach ($userDir in $profiles) {
 
   if (Test-SafeChain $userDir @("AppData", "Roaming")) {
     Clean-DirectoryEntries (Join-Path $userDir $dataFolder) $userKeep
-    # Profiles a failed migration set aside, and its unfinished copy.
-    $dataPath = Join-Path $userDir $dataFolder
-    $dataName = Split-Path $dataPath -Leaf
-    Get-ChildItem -Path (Split-Path $dataPath) -Force -ErrorAction SilentlyContinue |
-      Where-Object {
-        $_.Name -like "$dataName.unmigrated-*" -or
-        $_.Name -in @("$dataName.migrating", "$dataName.migration-pending")
-      } | ForEach-Object { Remove-SafeEntry $_ }
+    Clean-MigrationLeftovers (Split-Path (Join-Path $userDir $dataFolder))
   }
   if (Test-SafeChain $userDir @(".cache")) {
     Clean-DirectoryEntries (Join-Path $userDir ".cache\openwhispr") $cacheKeep

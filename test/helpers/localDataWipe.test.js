@@ -1019,7 +1019,10 @@ test(
     seed(path.join(sysTmp, "ow-sys.tmp"), "wav");
     seed(path.join(sysTmp, "other-sys.tmp"), "keep");
 
-    seed(path.join(`${dataDir}.unmigrated-1`, "transcriptions.db"), "db");
+    const leftovers = [".unmigrated-1", ".migrating", ".migration-pending"].map(
+      (suffix) => `${dataDir}${suffix}`
+    );
+    for (const leftover of leftovers) seed(path.join(leftover, "transcriptions.db"), "db");
     const upstreamDir = path.join(path.dirname(dataDir), "open-whispr");
     seed(path.join(upstreamDir, "transcriptions.db"), "db");
 
@@ -1028,7 +1031,7 @@ test(
     assert.equal(first.status, 0, first.stderr);
     assert.equal(first.stdout.trim(), `Cleaned EdgeAssistant local data in ${home}`);
     assert.equal(exists(dataDir, "transcriptions.db"), false);
-    assert.equal(fs.existsSync(`${dataDir}.unmigrated-1`), false);
+    for (const leftover of leftovers) assert.equal(fs.existsSync(leftover), false, leftover);
     assert.equal(exists(upstreamDir, "transcriptions.db"), true);
     assert.equal(exists(dataDir, "audit/keep.jsonl"), true);
     assert.equal(exists(dataDir, "local-data-wipe.json"), true);
@@ -1069,6 +1072,46 @@ test(
     const symlinkHome = path.join(root, "symlink-home");
     fs.symlinkSync(outside, symlinkHome);
     assert.equal(run([`${symlinkHome}//`]).status, 1);
+  }
+);
+
+test(
+  "macOS MDM script finds a home that only has an unfinished migration",
+  {
+    skip:
+      process.platform === "win32"
+        ? "the script runs in bash on macOS"
+        : process.getuid?.() === 0 && "root skips homes it owns",
+  },
+  () => {
+    const { dataDir, run } = macosScript();
+    const users = path.join(root, "users");
+    const support = "Library/Application Support";
+    const migrating = path.join(
+      users,
+      "half [done]",
+      support,
+      `${path.basename(dataDir)}.migrating`
+    );
+    const unrelated = path.join(users, "bob", support, "open-whispr");
+    seed(path.join(migrating, "transcriptions.db"), "db");
+    seed(path.join(unrelated, "transcriptions.db"), "db");
+    const source = fs.readFileSync(
+      path.join(__dirname, "../../scripts/mdm/wipe-local-data-macos.sh"),
+      "utf8"
+    );
+    assert.equal(source.split(" /Users/*;").length, 2);
+    const script = path.join(root, "all-homes.sh");
+    fs.writeFileSync(script, source.replace(" /Users/*;", ` "${users}"/*;`));
+
+    const result = run([], script);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      result.stdout.trim(),
+      `Cleaned EdgeAssistant local data in ${path.join(users, "half [done]")}`
+    );
+    assert.equal(fs.existsSync(migrating), false);
+    assert.equal(exists(unrelated, "transcriptions.db"), true);
   }
 );
 
@@ -1251,6 +1294,9 @@ test(
     seed(path.join(outside, "openwhispr", "keep.txt"));
     fs.symlinkSync(outside, path.join(dataDir, "audio", "junction"), "junction");
 
+    const leftovers = [".unmigrated-1", ".migrating", ".migration-pending"];
+    for (const suffix of leftovers) seed(path.join(`${dataDir}${suffix}`, "transcriptions.db"));
+
     // A signed-out profile: keeps audit, wipe record, and models, and never follows a junction.
     const first = run("-UserProfile", profile);
     assert.equal(first.status, 0, first.output);
@@ -1263,6 +1309,22 @@ test(
     assert.equal(fs.existsSync(cliConfig), false);
     assert.deepEqual(fs.readdirSync(temp), ["another-app.tmp"]);
     assert.equal(exists(outside, "openwhispr", "keep.txt"), true);
+
+    for (const suffix of leftovers)
+      assert.equal(fs.existsSync(`${dataDir}${suffix}`), false, suffix);
+
+    // Brackets in a profile's name are not a wildcard for its neighbor's.
+    const [bracketed, neighbor] = [`${profile}[x]`, `${profile}x`];
+    t.after(() => {
+      for (const dir of [bracketed, neighbor]) fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const asideIn = (dir) =>
+      path.join(dir, "AppData", "Roaming", "Titanium Whisper.unmigrated-1", "transcriptions.db");
+    for (const dir of [bracketed, neighbor]) seed(asideIn(dir));
+    const literal = run("-UserProfile", bracketed);
+    assert.equal(literal.status, 0, literal.output);
+    assert.equal(fs.existsSync(asideIn(bracketed)), false);
+    assert.equal(fs.existsSync(asideIn(neighbor)), true);
 
     // -IncludeModels removes models too.
     assert.equal(run("-IncludeModels", "-UserProfile", profile).status, 0);
