@@ -33,6 +33,12 @@ test("the unsigned fork config keeps the identity and only drops signing", () =>
   assert.equal(unsigned.appId, undefined, "inherits appId from the fork config");
 });
 
+test("the Linux post-install fallback points at this product's install folder", () => {
+  const script = fs.readFileSync(path.join(ROOT, "resources/linux/after-install.sh"), "utf8");
+  assert.ok(script.includes(`CHROME_SANDBOX="/opt/${builder.productName}/chrome-sandbox"`));
+  assert.ok(!script.includes("/opt/OpenWhispr/"));
+});
+
 test("main.js takes app id, URL scheme and userData folder from the fork config", () => {
   const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
   assert.match(main, /BASE_WINDOWS_APP_ID = FORK_IDENTITY\.APP_ID/);
