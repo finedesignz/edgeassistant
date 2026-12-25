@@ -17,7 +17,7 @@ model_user_data=(installed-models.json)
 model_cache=(whisper-models parakeet-models diarization-models models whisper-vad voice-models embedding-models)
 temp_prefixes=(ow- openwhispr- whisper-input- whisper-output- parakeet- enterprise-buffer- enterprise-chunks- kwin-active-class-)
 data_folder="Library/Application Support/Titanium Whisper"
-process_name="EdgeAssistant|edgeassistant"
+process_names=(EdgeAssistant edgeassistant)
 
 # Jamf Pro passes mount point, computer name, and user name in $1-$3.
 if [[ "${1-}" == / && $# -ge 3 ]]; then shift 3; fi
@@ -74,6 +74,15 @@ matches_temp_prefix() {
     [[ "$name" == "$prefix"* ]] && return 0
   done
   return 1
+}
+
+# Succeeds if the tool (pkill or pgrep) matched any of the app's process names.
+match_app() {
+  local tool="$1" uid="$2" name matched=1
+  for name in "${process_names[@]}"; do
+    if "$tool" -u "$uid" -x "$name" >/dev/null 2>&1; then matched=0; fi
+  done
+  return "$matched"
 }
 
 failed=0
@@ -240,9 +249,9 @@ for home in "${homes[@]}"; do
     continue
   fi
 
-  if [[ -n "$owner_uid" ]] && pkill -u "$owner_uid" -x "$process_name" 2>/dev/null; then
+  if [[ -n "$owner_uid" ]] && match_app pkill "$owner_uid"; then
     i=0
-    while pgrep -u "$owner_uid" -x "$process_name" >/dev/null 2>&1; do
+    while match_app pgrep "$owner_uid"; do
       if [[ $i -ge 50 ]]; then
         # It would write its data back after the wipe.
         echo "Skipping $home: EdgeAssistant is still running" >&2

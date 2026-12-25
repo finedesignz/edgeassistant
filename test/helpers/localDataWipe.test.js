@@ -965,7 +965,7 @@ test("MDM scripts keep the exact same entry lists as localDataWipe.js", () => {
   const { USER_DATA_DIR } = require("../../src/config/fork.config.json");
   const { productName, executableName } = require("../../electron-builder.fork.json");
   assert.ok(bash.includes(`data_folder="Library/Application Support/${USER_DATA_DIR}"\n`));
-  assert.ok(bash.includes(`process_name="${productName}|${executableName}"\n`));
+  assert.ok(bash.includes(`process_names=(${productName} ${executableName})\n`));
   assert.ok(ps1.includes(`$dataFolder = "AppData\\Roaming\\${USER_DATA_DIR}"\n`));
 });
 
@@ -1129,11 +1129,15 @@ test(
   "macOS MDM script leaves a home alone while OpenWhispr won't quit",
   { skip: process.platform === "win32" && "the script runs in bash on macOS" },
   () => {
-    const { home, dataDir, run } = macosScript({ pkill: "exit 0", pgrep: "exit 0", sleep: "" });
-    const result = run([home]);
-    assert.deepEqual([result.status, result.stdout], [1, ""]);
-    assert.match(result.stderr, /EdgeAssistant is still running/);
-    assert.equal(exists(dataDir, "transcriptions.db"), true);
+    // Either process name on its own is enough.
+    for (const name of ["EdgeAssistant", "edgeassistant"]) {
+      const isApp = `[ "$3 $4" = "-x ${name}" ]`;
+      const { home, dataDir, run } = macosScript({ pkill: isApp, pgrep: isApp, sleep: "" });
+      const result = run([home]);
+      assert.deepEqual([result.status, result.stdout], [1, ""], name);
+      assert.match(result.stderr, /EdgeAssistant is still running/);
+      assert.equal(exists(dataDir, "transcriptions.db"), true);
+    }
   }
 );
 
