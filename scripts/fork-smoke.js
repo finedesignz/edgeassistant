@@ -17,7 +17,7 @@ function checkForkBuild(runtimeEnv) {
   }
   for (const [key, value] of Object.entries(runtimeEnv)) {
     if (!value) continue;
-    let host = "";
+    let host;
     try {
       host = new URL(value).hostname;
     } catch {
