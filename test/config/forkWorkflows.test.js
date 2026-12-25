@@ -52,6 +52,7 @@ const UPSTREAM_ONLY = {
     "build-macos",
     "publish",
   ],
+  "sign-llama-vulkan-windows.yml": ["sign-and-publish"],
   "update-winget.yml": ["update-winget"],
   "update-nix.yml": ["update-nix"],
   "llm-canary.yml": ["canary"],
