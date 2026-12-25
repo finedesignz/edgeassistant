@@ -100,4 +100,4 @@
 ---
 
 _Requirements defined: 2026-11-08_
-_Last updated: 2026-11-20 after verifying merged PRs for CI-02, CI-04, AUTH-01, STT-03 and re-homing AUTH-05_
+_Last updated: 2026-12-24 after checking the AUTH-01 dev/staging return origins_
