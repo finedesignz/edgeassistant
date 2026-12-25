@@ -14,16 +14,22 @@ enum DirectDictationTests {
     print("FAIL \(name) [line \(line)]: got \(actual), expected \(expected)")
   }
 
-  static func main() {
+  static func main() async {
     if CommandLine.arguments.count > 1 { fixtures = URL(fileURLWithPath: CommandLine.arguments[1]) }
     testConfig()
     testAudio()
     testSnippets()
+    testSnippetVariables()
     testRequests()
     testStore()
     testStateMachine()
     testRoute()
     testCredential()
+    testLocal()
+    testHeld()
+    testLease()
+    testAssistant()
+    await testOpenAssistantStream()
     print(failures == 0 ? "PASS" : "\(failures) failure(s)")
     exit(failures == 0 ? 0 : 1)
   }

@@ -181,6 +181,9 @@ class AudioStorageManager {
   }
 
   deleteAllAudio({ exceptTranscriptionIds = [] } = {}) {
+    const failedIds = new Set();
+    let deleted = 0;
+    let failed = false;
     try {
       const except = new Set(exceptTranscriptionIds.map(String));
       const files = fs
@@ -189,7 +192,11 @@ class AudioStorageManager {
       for (const file of files) {
         try {
           fs.unlinkSync(path.join(this.audioDir, file));
+          deleted++;
         } catch (error) {
+          if (error?.code === "ENOENT") continue;
+          failed = true;
+          failedIds.add(transcriptionIdFromFile(file));
           debugLogger.error(
             "Failed to delete audio file",
             { file, error: error.message },
@@ -197,12 +204,15 @@ class AudioStorageManager {
           );
         }
       }
-      debugLogger.info("All audio deleted", { count: files.length }, "audio-storage");
-      return { deleted: files.length };
+      debugLogger.info("Audio deletion complete", { count: deleted, failed }, "audio-storage");
     } catch (error) {
+      if (error?.code === "ENOENT") {
+        return { deleted: 0, failedIds: [], failed: false };
+      }
+      failed = true;
       debugLogger.error("Failed to delete all audio", { error: error.message }, "audio-storage");
-      return { deleted: 0 };
     }
+    return { deleted, failedIds: [...failedIds], failed };
   }
 
   getStorageUsage({ exceptTranscriptionIds = [] } = {}) {

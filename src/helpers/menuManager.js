@@ -100,11 +100,15 @@ class MenuManager {
             { role: "window" },
           ],
         },
-        ...(REPO_URL
-          ? [
-              {
-                label: i18nMain.t("menu.help"),
-                submenu: [
+        {
+          label: i18nMain.t("menu.help"),
+          submenu: [
+            {
+              label: i18nMain.t("menu.sendFeedback"),
+              click: () => onOpenSettings?.("help"),
+            },
+            ...(REPO_URL
+              ? [
                   {
                     label: i18nMain.t("menu.learnMore"),
                     click: async () => {
@@ -112,10 +116,10 @@ class MenuManager {
                       await openExternalUrl(REPO_URL);
                     },
                   },
-                ],
-              },
-            ]
-          : []),
+                ]
+              : []),
+          ],
+        },
       ];
 
       const menu = Menu.buildFromTemplate(template);

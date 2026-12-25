@@ -532,7 +532,7 @@ test("activity preview exposes the complete reviewed title and source provenance
   const preview = await prepare(fixtureState);
   assert.equal(preview.preview.title, args.title);
   assert.equal(preview.preview.fields, undefined);
-  assert.match(preview.preview.body, /Source: OpenWhispr — Conversation \(2026-11-01\)/);
+  assert.match(preview.preview.body, /Source: EdgeAssistant — Conversation \(2026-11-01\)/);
   assert.equal(preview.payload.body, preview.preview.body);
   await commit(fixtureState, preview);
   assert.equal(writes(fixtureState)[0].body.Description, preview.preview.body);
@@ -949,7 +949,7 @@ test("the provenance line follows the app's language, with its untitled fallback
   const fixtureState = fixture();
   fixtureState.notes.get(1).title = "";
   const preview = await prepare(fixtureState);
-  assert.match(preview.preview.body, /Quelle: OpenWhispr — Unbenannte Notiz$/);
+  assert.match(preview.preview.body, /Quelle: EdgeAssistant — Unbenannte Notiz$/);
 });
 
 test("a redirected data call flags the login for reconnect", async () => {
@@ -977,10 +977,34 @@ test("the card names the source note, and the provenance date is the note's loca
     .map((part) => String(part).padStart(2, "0"))
     .join("-");
   const preview = await prepare(fixtureState);
-  assert.match(preview.preview.body, new RegExp(`Source: OpenWhispr — Conversation \\(${day}\\)$`));
+  assert.match(
+    preview.preview.body,
+    new RegExp(`Source: EdgeAssistant — Conversation \\(${day}\\)$`)
+  );
   assert.deepEqual(preview.preview.notes, [SOURCE_NOTE]);
   fixtureState.notes.get(1).title = "";
   assert.deepEqual((await prepare(fixtureState)).preview.notes, [
     { key: "connectors.salesforce.notes.sourceNoteUntitled" },
   ]);
+});
+
+test("Task titles with Unicode line or paragraph separators are refused on prepare and commit", async () => {
+  const fixtureState = fixture();
+  for (const separator of ["\u2028", "\u2029"]) {
+    const prepared = await prepare(fixtureState, "export_conversation", {
+      ...args,
+      title: `Line one${separator}Line two`,
+    });
+    assert.equal(prepared.status, "failed");
+    assert.equal(prepared.errorCode, "invalid_input");
+  }
+  const valid = await prepare(fixtureState);
+  const committed = await fixtureState.connector.commit(
+    "export_conversation",
+    valid.payload,
+    { title: "Line one\u2028Line two" },
+    { binding }
+  );
+  assert.equal(committed.state, "failed");
+  assert.equal(committed.errorCode, "invalid_input");
 });

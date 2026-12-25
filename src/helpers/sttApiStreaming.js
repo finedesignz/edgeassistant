@@ -276,12 +276,12 @@ class SttApiStreaming {
     return this.finishPromise;
   }
 
-  async disconnect(closeStream = true) {
+  async disconnect({ commit = true } = {}) {
     if (!this.ws) return { text: this.finalText ?? this.accumulatedText };
     this.isDisconnecting = true;
     let result = { text: this.finalText ?? this.accumulatedText };
     try {
-      if (closeStream && this.ws.readyState === WebSocket.OPEN) {
+      if (commit && this.ws.readyState === WebSocket.OPEN) {
         result = await this.finalize();
       }
     } finally {

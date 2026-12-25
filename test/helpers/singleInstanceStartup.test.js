@@ -34,6 +34,7 @@ function runStartup({ lockAvailable, hidden }) {
     dotenv: { config: () => ({}) },
     "./src/config/forkConfig": require("../../src/config/forkConfig"),
     "./src/helpers/legacyUserDataMigration": { migrateLegacyUserData: () => ({}) },
+    "./src/helpers/authSessionUrl": { captureShellEnv() {} },
     "./src/helpers/xwayland": {
       XWAYLAND_FLAG: "--ozone-platform=x11",
       shouldForceXWayland: () => false,

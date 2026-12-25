@@ -1,3 +1,7 @@
+import { DEFAULT_TRANSLATE_PROMPT } from '@/config/prompts/registry';
+import { buildComposerSystemPrompt } from '@/services/agent/composerPrompt';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   buildKeyboardDirectConfig,
   startKeyboardDirectSync,
@@ -7,7 +11,10 @@ import {
 // The pure rule and the sync loop are tested here; gathering from the stores is glue the
 // device checklist covers.
 jest.mock('@/lib/keyboardDirectInputs', () => ({ gatherKeyboardDirectInputs: jest.fn() }));
-jest.mock('react-native', () => ({ AppState: { addEventListener: () => ({ remove: () => {} }) } }));
+jest.mock('react-native', () => ({
+  Platform: require('./reactNativePlatformMock').mockIosPlatform,
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
+}));
 jest.mock('../../../modules/app-group-storage/src', () => ({
   AppGroupStorage: { setItem: jest.fn(() => true) },
   APP_GROUP_KEYS: { KEYBOARD_DIRECT_CONFIG: 'keyboard_direct_config' },
@@ -33,6 +40,10 @@ function inputs(overrides: Partial<KeyboardDirectInputs> = {}): KeyboardDirectIn
       prompt: 'Kubernetes, Gizmo',
     },
     snippets: [{ trigger: 'my email', replacement: 'a@b.co' }],
+    localEngine: null,
+    localLanguageHint: null,
+    translationApplies: false,
+    assistant: { onCloud: false, dictionary: { personal: [], shared: [] }, language: null },
     ...overrides,
   };
 }
@@ -40,9 +51,11 @@ function inputs(overrides: Partial<KeyboardDirectInputs> = {}): KeyboardDirectIn
 describe('buildKeyboardDirectConfig', () => {
   it('enables the path when every condition holds', () => {
     expect(buildKeyboardDirectConfig(inputs())).toEqual({
-      version: 1,
+      version: 2,
       enabled: true,
       disabledReason: null,
+      engine: 'cloud',
+      local: null,
       userId: 'u1',
       apiBaseUrl: 'https://api.openwhispr.com',
       appVersion: '1.2.6',
@@ -54,7 +67,140 @@ describe('buildKeyboardDirectConfig', () => {
         prompt: 'Kubernetes, Gizmo',
       },
       snippets: [{ trigger: 'my email', replacement: 'a@b.co' }],
+      translation: { enabled: false, prompt: '' },
+      assistant: null,
     });
+  });
+
+  describe('assistant', () => {
+    const onCloud = {
+      onCloud: true,
+      dictionary: { personal: ['Kubernetes'], shared: ['Gizmo'] },
+      language: 'en',
+    };
+
+    // The keyboard joins the parts as DirectAssistant.swift does; the result must be the prompt
+    // the app's composer would send for the same field.
+    function assemble(
+      parts: { prefix: string; suffix: string; tones: Record<string, string> },
+      tone: string,
+      blocks: string[],
+    ): string {
+      return [parts.prefix, ...blocks, parts.tones[tone] ?? '', parts.suffix]
+        .filter((part) => part !== '')
+        .join('\n\n');
+    }
+
+    it('carries the composer prompt parts when the assistant runs on Cloud', () => {
+      const { assistant } = buildKeyboardDirectConfig(inputs({ assistant: onCloud }));
+      expect(assistant).not.toBeNull();
+      expect(assistant!.prompt.tones).not.toHaveProperty('default');
+      const options = {
+        customDictionary: ['Kubernetes'],
+        sharedDictionary: ['Gizmo'],
+        language: 'en',
+      };
+      expect(assemble(assistant!.prompt, 'default', [])).toBe(buildComposerSystemPrompt(options));
+      for (const tone of ['formal', 'casual', 'very_casual', 'excited'] as const) {
+        expect(assemble(assistant!.prompt, tone, [])).toBe(
+          buildComposerSystemPrompt({ ...options, tone }),
+        );
+      }
+      expect(
+        assemble(assistant!.prompt, 'casual', [
+          'REWRITE TARGET:\nThe following text is selected in the field — your output replaces it exactly. The instruction says how to transform it.\n\nOld draft',
+          "FIELD CONTEXT:\nThe following is text near the cursor — match its tone and thread, don't repeat it.\nBefore cursor: Hi Sam\nAfter cursor: Thanks",
+        ]),
+      ).toBe(
+        buildComposerSystemPrompt({
+          ...options,
+          tone: 'casual',
+          selectedText: ' Old draft ',
+          contextBefore: ' Hi Sam ',
+          contextAfter: ' Thanks ',
+        }),
+      );
+      const swift = fs.readFileSync(
+        path.resolve(__dirname, '../../../plugins/keyboard-extension/ios/DirectAssistant.swift'),
+        'utf8',
+      );
+      expect(swift).toContain(
+        'REWRITE TARGET:\\nThe following text is selected in the field — your output replaces it exactly. The instruction says how to transform it.\\n\\n\\(selectedText)',
+      );
+      expect(swift).toContain(
+        "The following is text near the cursor — match its tone and thread, don't repeat it.",
+      );
+      expect(swift).toContain('Before cursor: \\(contextBefore)');
+      expect(swift).toContain('After cursor: \\(contextAfter)');
+    });
+
+    it('has no suffix without words or a language', () => {
+      const { assistant } = buildKeyboardDirectConfig(
+        inputs({
+          assistant: { onCloud: true, dictionary: { personal: [], shared: [] }, language: null },
+        }),
+      );
+      expect(assistant?.prompt.suffix).toBe('');
+      expect(assemble(assistant!.prompt, 'default', [])).toBe(buildComposerSystemPrompt({}));
+    });
+
+    it('keeps the handoff when the assistant does not run on Cloud', () => {
+      expect(
+        buildKeyboardDirectConfig(inputs({ assistant: { ...onCloud, onCloud: false } })).assistant,
+      ).toBeNull();
+    });
+
+    it('keeps the handoff when the keyboard cannot dictate by itself', () => {
+      expect(
+        buildKeyboardDirectConfig(inputs({ settingEnabled: false, assistant: onCloud })).assistant,
+      ).toBeNull();
+      expect(
+        buildKeyboardDirectConfig(inputs({ hasSessionCookie: false, assistant: onCloud }))
+          .assistant,
+      ).toBeNull();
+    });
+
+    it('keeps the handoff for a Local snapshot, which never reaches the network', () => {
+      const config = buildKeyboardDirectConfig(
+        inputs({
+          route: { provider: 'local', cleanupMode: null, cleanupUnavailable: false },
+          localEngine: { engine: 'parakeet', version: 'v3' } as KeyboardDirectInputs['localEngine'],
+          assistant: onCloud,
+        }),
+      );
+      expect(config.enabled).toBe(true);
+      expect(config.assistant).toBeNull();
+    });
+  });
+
+  it('carries the prompt when translation applies', () => {
+    const config = buildKeyboardDirectConfig(inputs({ translationApplies: true }));
+    expect(config.translation).toEqual({ enabled: true, prompt: DEFAULT_TRANSLATE_PROMPT });
+  });
+
+  it('carries no prompt when the direct path is off or translation does not apply', () => {
+    expect(buildKeyboardDirectConfig(inputs({ translationApplies: false })).translation).toEqual({
+      enabled: false,
+      prompt: '',
+    });
+    expect(
+      buildKeyboardDirectConfig(inputs({ settingEnabled: false, translationApplies: true }))
+        .translation,
+    ).toEqual({ enabled: false, prompt: '' });
+  });
+
+  it('never translates on OpenWhispr Cloud for a route whose AI runs elsewhere', () => {
+    // Cleanup off keeps the path on whatever cleanup is routed to, but the keyboard can only
+    // translate through /api/reason.
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        cleanupEnabled: false,
+        translationApplies: true,
+        route: { provider: 'cloud', cleanupMode: 'local', cleanupUnavailable: false },
+      }),
+    );
+    expect(config.enabled).toBe(true);
+    expect(config.translation).toEqual({ enabled: false, prompt: '' });
   });
 
   it.each<[string, Partial<KeyboardDirectInputs>]>([
@@ -65,10 +211,6 @@ describe('buildKeyboardDirectConfig', () => {
     [
       'not_cloud',
       { route: { provider: 'byok', cleanupMode: 'openwhispr', cleanupUnavailable: false } },
-    ],
-    [
-      'not_cloud',
-      { route: { provider: 'local', cleanupMode: 'local', cleanupUnavailable: false } },
     ],
     [
       'not_cloud',
@@ -133,6 +275,161 @@ describe('buildKeyboardDirectConfig', () => {
   });
 });
 
+describe('buildKeyboardDirectConfig in Local Mode', () => {
+  const localRoute: KeyboardDirectInputs['route'] = {
+    provider: 'local',
+    cleanupMode: 'local',
+    cleanupUnavailable: false,
+  };
+
+  it('local route with Parakeet v2 is enabled without a cookie', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: localRoute,
+        localEngine: { engine: 'parakeet', version: 'v2' },
+        hasSessionCookie: false,
+      }),
+    );
+    expect(config).toMatchObject({
+      version: 2,
+      enabled: true,
+      disabledReason: null,
+      engine: 'local',
+      local: { model: 'parakeet-v2', languageHint: null },
+      userId: 'u1',
+      snippets: [{ trigger: 'my email', replacement: 'a@b.co' }],
+    });
+  });
+
+  it('model follows the language', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: localRoute,
+        language: 'de',
+        localEngine: { engine: 'parakeet', version: 'v3' },
+        localLanguageHint: 'de',
+      }),
+    );
+    expect(config.local).toEqual({ model: 'parakeet-v3', languageHint: 'de' });
+  });
+
+  it('never asks the keyboard to clean up a local take', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({ route: localRoute, localEngine: { engine: 'parakeet', version: 'v2' } }),
+    );
+    expect(config.cleanup).toEqual({ enabled: false, language: 'en', toneApplies: false });
+  });
+
+  it('never lets the keyboard translate a local take, even with Cloud cleanup', () => {
+    // Local Mode with Cloud cleanup: translation applies to the route and cleanup runs on
+    // OpenWhispr Cloud, but the keyboard sends nothing for a Local take. A selected target makes
+    // the keyboard stand down, and the app translates.
+    for (const route of [
+      { provider: 'local', cleanupMode: 'openwhispr', cleanupUnavailable: false },
+      localRoute,
+    ] satisfies KeyboardDirectInputs['route'][]) {
+      const config = buildKeyboardDirectConfig(
+        inputs({
+          route,
+          translationApplies: true,
+          localEngine: { engine: 'parakeet', version: 'v3' },
+          hasSessionCookie: true,
+        }),
+      );
+      expect(config.enabled).toBe(true);
+      expect(config.engine).toBe('local');
+      expect(config.translation).toEqual({ enabled: false, prompt: '' });
+    }
+  });
+
+  it('Local mode with Whisper keeps the handoff', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({ route: localRoute, localEngine: { engine: 'whisper' } }),
+    );
+    expect(config).toMatchObject({
+      enabled: false,
+      disabledReason: 'local_engine_unsupported',
+      engine: 'local',
+      local: null,
+      userId: null,
+      snippets: [],
+    });
+  });
+
+  it.each<[string, KeyboardDirectInputs['localEngine']]>([
+    ['nothing installed', { engine: 'none', preferred: 'parakeet-v2' }],
+    ['not resolved yet', null],
+  ])('Local mode with %s keeps the handoff', (_label, localEngine) => {
+    const config = buildKeyboardDirectConfig(inputs({ route: localRoute, localEngine }));
+    expect(config.enabled).toBe(false);
+    expect(config.disabledReason).toBe('local_model_missing');
+    expect(config.local).toBeNull();
+  });
+
+  it('a guest in Local mode keeps the handoff', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: localRoute,
+        userId: null,
+        localEngine: { engine: 'parakeet', version: 'v2' },
+      }),
+    );
+    expect(config.disabledReason).toBe('signed_out');
+    expect(config.local).toBeNull();
+  });
+
+  it('the setting still comes first', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: localRoute,
+        settingEnabled: false,
+        localEngine: { engine: 'parakeet', version: 'v2' },
+      }),
+    );
+    expect(config.disabledReason).toBe('setting_off');
+  });
+
+  it('local ignores word limits and transcription policy', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: localRoute,
+        overWordLimit: true,
+        cloudTranscriptionAllowed: false,
+        localEngine: { engine: 'parakeet', version: 'v2' },
+      }),
+    );
+    expect(config.enabled).toBe(true);
+  });
+
+  it('local keeps the handoff for a custom cleanup prompt that would apply', () => {
+    const local = {
+      route: localRoute,
+      localEngine: { engine: 'parakeet', version: 'v2' },
+    } as const;
+    expect(
+      buildKeyboardDirectConfig(inputs({ ...local, customCleanupPrompt: true })),
+    ).toMatchObject({
+      enabled: false,
+      disabledReason: 'custom_prompt',
+      local: null,
+    });
+    const cleanupOff = buildKeyboardDirectConfig(
+      inputs({ ...local, customCleanupPrompt: true, cleanupEnabled: false }),
+    );
+    expect(cleanupOff).toMatchObject({ enabled: true, disabledReason: null });
+  });
+
+  it('BYOK keeps the handoff', () => {
+    const config = buildKeyboardDirectConfig(
+      inputs({
+        route: { provider: 'byok', cleanupMode: 'providers', cleanupUnavailable: false },
+        localEngine: { engine: 'parakeet', version: 'v2' },
+      }),
+    );
+    expect(config).toMatchObject({ disabledReason: 'not_cloud', engine: 'cloud', local: null });
+  });
+});
+
 describe('startKeyboardDirectSync', () => {
   function harness(initial: KeyboardDirectInputs) {
     let current = initial;
@@ -162,7 +459,7 @@ describe('startKeyboardDirectSync', () => {
   it('writes the snapshot on start', () => {
     const sync = harness(inputs());
     expect(sync.written).toHaveLength(1);
-    expect(JSON.parse(sync.written[0])).toMatchObject({ version: 1, enabled: true, userId: 'u1' });
+    expect(JSON.parse(sync.written[0])).toMatchObject({ version: 2, enabled: true, userId: 'u1' });
     sync.stop();
   });
 

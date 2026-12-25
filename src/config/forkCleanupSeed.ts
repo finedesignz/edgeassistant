@@ -17,6 +17,7 @@ const API_KEY_FIELDS: Record<keyof ApiKeySettings, true> = {
   groqApiKey: true,
   xaiApiKey: true,
   mistralApiKey: true,
+  sarvamApiKey: true,
   openrouterApiKey: true,
   cortiClientId: true,
   cortiClientSecret: true,
@@ -24,7 +25,9 @@ const API_KEY_FIELDS: Record<keyof ApiKeySettings, true> = {
   tinfoilApiKey: true,
   deepgramApiKey: true,
   assemblyaiApiKey: true,
+  zoomScribeApiKey: true,
   elevenlabsApiKey: true,
+  cohereApiKey: true,
   customTranscriptionApiKey: true,
   cleanupCustomApiKey: true,
 };
