@@ -3211,7 +3211,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         s.setMeetingRemoteTranscriptionModel(remoteTranscriptionModel);
       }
       if (usesTitaniumService) {
-        // An address saved for an earlier provider would outrank the dictation one.
+        // Each scope keeps its own address: one saved for an earlier provider would
+        // outrank the dictation one, and leaving the tab clears only dictation's.
         s.setMeetingCloudTranscriptionBaseUrl(cloudTranscriptionBaseUrl);
         s.setMeetingRemoteTranscriptionUrl("");
       }
@@ -3227,6 +3228,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     s.setUploadCloudTranscriptionMode(cloudTranscriptionMode);
     s.setUploadCloudTranscriptionProvider(cloudTranscriptionProvider);
     s.setUploadCloudTranscriptionModel(uploadModel);
+    if (usesTitaniumService) s.setUploadCloudTranscriptionBaseUrl(cloudTranscriptionBaseUrl);
     // The route resolver prefers a saved self-hosted URL, so a cleared one must clear in
     // every scope.
     if (hasSelfHostedServer || settings.remoteTranscriptionUrl !== undefined)
