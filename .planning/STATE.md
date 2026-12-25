@@ -41,7 +41,7 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 - 06-03 own OAuth clients (Google, Microsoft, Slack, Linear): BLOCKED at 12b gate 4; Pass items `edgeassistant-oauth-{google,entra,slack,linear}` absent (confirmed 2026-11-20 with `pass-keys`). Build ships without client ids; calendars show Connect without client ids. FEAT-03 unmet, FEAT-02 end-to-end unproven. See `06-03-SUMMARY.md`.
 - 06-04 not run: Slack/Linear/Google/Microsoft end-to-end OAuth, signed build with client ids, packaged-app web search turn. `verify-http-api` and `verify-scribe` are local-engine gates, not run against prod by design.
 - End-to-end sign-in round trip and dictation with a real license key in the packaged app: UNPROVEN (needs a test license key).
-- Phase 1 criterion 3 PARTIAL: Windows-only test failures (21 in the `test-windows` job on 2026-12-24). The `extractArchive` one was a product bug (inherited PowerShell 7 `PSModulePath`), fixed in PR #51. The rest are test portability: POSIX paths, Linux/macOS-only code, a mocked child without a pid, temp-dir cleanup.
+- Phase 1 criterion 3 MET on 2026-12-24: the four `test-windows` shards all passed on PR #63 (c55d26bf). The earlier 20-odd Windows-only failures were in upstream tests and cleared with the v1.12.8 merge; the last one was a flaky refresh timer, fixed in PR #63. The `extractArchive` product bug was fixed in PR #51.
 
 ## Blockers / External dependencies
 
