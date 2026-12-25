@@ -5,8 +5,11 @@
 // item carries a flag we read back at startup. Linux puts the same flag on the
 // autostart entry's Exec line; macOS reports it through wasOpenedAtLogin.
 
+const { APP_ID } = require("../config/fork.config.json");
+
 const HIDDEN_LAUNCH_FLAG = "--hidden";
-const BASE_WINDOWS_APP_ID = "com.gizmolabs.openwhispr";
+// Windows names the Run entry after the AppUserModelId, which main.js sets from the same id.
+const BASE_WINDOWS_APP_ID = APP_ID;
 
 function isCanonicalWindowsLaunchItemName(name, canonicalName) {
   if (!name) return false;

@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
+const { APP_ID } = require("../../src/config/fork.config.json");
+
 const calls = {
   get: [],
   set: [],
@@ -89,7 +91,7 @@ test("#3763: syncAutoStartEntry migrates a legacy user entry and removes stale d
       openAtLogin: true,
       executableWillLaunchAtLogin: true,
       launchItems: [
-        { name: "com.gizmolabs.openwhispr", scope: "user", enabled: true, args: ["--hidden"] },
+        { name: APP_ID, scope: "user", enabled: true, args: ["--hidden"] },
         { name: "OpenWhisprLegacy", scope: "user", enabled: true, args: [] },
       ],
     },
@@ -102,4 +104,20 @@ test("#3763: syncAutoStartEntry migrates a legacy user entry and removes stale d
       { openAtLogin: false, path: `"${exe}"`, args: ["--hidden"], name: "OpenWhisprLegacy" },
     ]);
   });
+});
+
+test("turning auto-start on in Windows keeps the entry this app just wrote", () => {
+  const exe = "C:\\Program Files\\EdgeAssistant\\EdgeAssistant.exe";
+  for (const name of [APP_ID, `${APP_ID}.staging`]) {
+    calls.set.length = 0;
+    calls.defaultRead = {
+      openAtLogin: true,
+      executableWillLaunchAtLogin: true,
+      launchItems: [{ name, scope: "user", enabled: true, args: ["--hidden"] }],
+    };
+    withPlatformAndExecPath("win32", exe, () => {
+      autoStart.setAutoStartEnabled(true);
+      assert.deepEqual(calls.set, [{ openAtLogin: true, path: `"${exe}"`, args: ["--hidden"] }]);
+    });
+  }
 });
