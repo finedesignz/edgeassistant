@@ -1,5 +1,5 @@
 import { useRegistryVersion } from "../../hooks/useRegistryVersion";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import {
@@ -62,6 +62,8 @@ const AUTO_REASONING_EFFORT_VALUE = "__auto__";
 
 interface InferenceConfigEditorProps {
   scope: InferenceScope;
+  selectedLabel?: string;
+  localPickerRef?: RefObject<HTMLDivElement | null>;
   onModeChange?: (mode: InferenceMode) => void;
   /** Restrict the selectable modes (e.g. vision override offers cloud/BYOK only). */
   allowedModes?: InferenceMode[];
@@ -71,6 +73,8 @@ export default function InferenceConfigEditor({
   scope,
   onModeChange,
   allowedModes,
+  selectedLabel,
+  localPickerRef,
 }: InferenceConfigEditorProps) {
   useRegistryVersion();
   const { t } = useTranslation();
@@ -331,14 +335,31 @@ export default function InferenceConfigEditor({
         </div>
       )}
       {modes.length > 1 && (
-        <InferenceModeSelector modes={modes} activeMode={displayMode} onSelect={handleModeSelect} />
+        <InferenceModeSelector
+          modes={modes}
+          selectedLabel={selectedLabel}
+          activeMode={displayMode}
+          onSelect={handleModeSelect}
+        />
       )}
 
       {displayMode === "providers" && renderModelSelector("cloud")}
       {displayMode === SUBSCRIPTION_MODE_ID && (
         <CliProviderPicker scope={scope} provider={config.provider} model={config.model} />
       )}
-      {effectiveMode === "local" && renderModelSelector("local")}
+      {effectiveMode === "local" &&
+        (localPickerRef ? (
+          <div
+            ref={localPickerRef}
+            tabIndex={-1}
+            role="group"
+            aria-label={t("models.policy.chooseModel")}
+          >
+            {renderModelSelector("local")}
+          </div>
+        ) : (
+          renderModelSelector("local")
+        ))}
 
       {effectiveMode === "self-hosted" && (
         <OpenAICompatiblePanel

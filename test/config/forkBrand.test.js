@@ -89,7 +89,8 @@ test("locale strings use the brand variable, not a hardcoded product name", () =
   for (const lang of fs.readdirSync(dir)) {
     const file = path.join(dir, lang, "translation.json");
     if (!fs.existsSync(file)) continue;
-    const text = fs.readFileSync(file, "utf8");
+    // Values only: upstream key names (invoicedByOpenWhispr) are never shown.
+    const text = fs.readFileSync(file, "utf8").replace(/^\s*"[^"]+":/gm, "");
     assert.doesNotMatch(text, /OpenWhispr(?![A-Za-z])/, `${lang} still names OpenWhispr`);
     assert.doesNotMatch(text, /support@openwhispr\.com/, `${lang} has the upstream support email`);
   }
