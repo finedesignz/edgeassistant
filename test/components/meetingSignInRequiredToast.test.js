@@ -1,16 +1,20 @@
 const { createRequire } = require("node:module");
 const requireRepo = createRequire(require("node:path").resolve(__dirname, "../../package.json"));
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const React = requireRepo("react");
 const { createRoot } = requireRepo("react-dom/client");
 const { createRendererServer, installBrowserGlobals, installHookDom, installMicCaptureGlobals } =
   requireRepo("./test/lib/rendererTestHarness");
+const { TitaniumSession } = requireRepo("./src/helpers/titanium/titaniumSession");
 
 // A Cloud note recording whose realtime-token request is refused used to toast
 // the server's bare "Invalid session" / "Not authenticated" (#2427).
 
-async function startWithResult(t, startResult) {
+async function startWithResult(t, startResult, electronAPI = {}) {
   let root;
   t.after(async () => {
     if (root) await React.act(async () => root.unmount());
@@ -31,6 +35,7 @@ async function startWithResult(t, startResult) {
         onMeetingSystemAudioInterrupted: noop,
         onMeetingSystemAudioResumed: noop,
         onMeetingAutoEndRequested: noop,
+        ...electronAPI,
       },
     },
   });
@@ -41,7 +46,11 @@ async function startWithResult(t, startResult) {
   const vite = await createRendererServer(t, {
     cachePrefix: "openwhispr-meeting-sign-in-toast-",
     mockModules: {
-      "/ui/useToast": `export const useToast = () => ({ toast: (props) => { globalThis.__signInToasts.push(props); return "1"; }, dismiss: () => {} });`,
+      "/ui/useToast": `
+        // Stable across renders, as the real provider's are.
+        const value = { toast: (props) => { globalThis.__signInToasts.push(props); return "1"; }, dismiss: () => {} };
+        export const useToast = () => value;
+      `,
       "/utils/requestSignIn": `export const requestSignIn = () => { globalThis.__signInRequests += 1; };`,
     },
   });
@@ -104,4 +113,105 @@ test("a session that expires mid-recording is explained without a Sign in action
   assert.ok(i18n.exists("notes.meeting.signInExpired"));
   assert.equal(toast.description, i18n.t("notes.meeting.signInExpired"));
   assert.equal(toast.actions, undefined);
+});
+
+// The real session behind the renderer's sign-in calls, so its events and the toast are
+// tested together. `browser` decides whether opening the browser works.
+async function startWithTitanium(t, { signedIn = false } = {}) {
+  const env = { browser: true, exchange: null, opened: [] };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titanium-toast-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const session = new TitaniumSession({
+    config: {
+      portalUrl: "https://portal.test",
+      appSlug: "app",
+      keygenProductId: "p",
+      publicKey: "k",
+    },
+    urlScheme: "app-test",
+    filePath: path.join(dir, "session.bin"),
+    encrypt: (text) => Buffer.from(text),
+    decrypt: (data) => data.toString(),
+    openExternal: async (url) => {
+      if (!env.browser) throw new Error("no browser");
+      env.opened.push(url);
+    },
+    fetchImpl: async () => {
+      if (!env.exchange) throw new Error("offline");
+      return { ok: true, status: 200, json: async () => env.exchange };
+    },
+  });
+  // Signed in without a license: the server still refuses and the toast still shows.
+  if (signedIn) session.session = { email: "a@b.test", licenseKey: null, signedInAt: "earlier" };
+  let announce = () => {};
+  session.on("changed", (state) => announce(state));
+  const { toast, i18n } = await startWithResult(
+    t,
+    { success: false, error: "Sign in", code: "TITANIUM_SIGN_IN_REQUIRED" },
+    {
+      titaniumAuthSignIn: () => session.startSignIn(),
+      titaniumAuthGetState: async () => session.getState(),
+      onTitaniumAuthChanged: (callback) => {
+        announce = callback;
+        return () => {};
+      },
+    }
+  );
+  assert.equal(toast.description, i18n.t("notes.meeting.titaniumSignInRequired"));
+  const callbackUrl = (state) => {
+    const url = new URL(new URL(env.opened.at(-1)).searchParams.get("return_url"));
+    if (state) url.searchParams.set("state", state);
+    url.searchParams.set("act", "act_1");
+    return url.toString();
+  };
+  return {
+    env,
+    session,
+    act: (run) => React.act(async () => void (await run())),
+    callback: (state) => session.handleCallback(callbackUrl(state)),
+    clickLast: () => globalThis.__signInToasts.at(-1).actions[0].onClick(),
+    failures: () => globalThis.__signInToasts.slice(1).map((next) => next.description),
+    text: (code) => i18n.t(`titaniumAccount.errors.${code}`),
+  };
+}
+
+for (const signedIn of [false, true]) {
+  test(`every failed Titanium sign-in is reported with a retry (already signed in: ${signedIn})`, async (t) => {
+    const h = await startWithTitanium(t, { signedIn });
+    h.env.browser = false;
+    await h.act(h.clickLast);
+    assert.deepEqual(h.failures(), [h.text("browser_open_failed")]);
+    await h.act(h.clickLast);
+    assert.deepEqual(h.failures(), Array(2).fill(h.text("browser_open_failed")));
+
+    h.env.browser = true;
+    await h.act(h.clickLast);
+    await h.act(() => h.callback("stale-tab"));
+    assert.equal(h.failures().at(-1), h.text("state_mismatch"));
+    await h.act(() => h.callback());
+    assert.equal(h.failures().at(-1), h.text("exchange_unreachable"), "the attempt went on");
+    assert.equal(h.failures().length, 4);
+
+    h.env.exchange = { email: "a@b.test", appSlug: "app", licenseKey: null };
+    await h.act(h.clickLast);
+    await h.act(() => h.callback());
+    assert.equal(h.session.getState().error, null);
+    h.env.browser = false;
+    await h.act(() => h.session.startSignIn());
+    assert.equal(h.failures().length, 4, "a completed attempt is over");
+  });
+}
+
+test("a Titanium sign-in started elsewhere is not reported by the meeting toast", async (t) => {
+  const h = await startWithTitanium(t);
+  h.env.browser = false;
+  await h.act(() => h.session.startSignIn());
+  assert.deepEqual(h.failures(), []);
+
+  h.env.browser = true;
+  await h.act(h.clickLast); // abandoned in the browser
+  h.env.browser = false;
+  await h.act(() => h.session.startSignIn());
+  assert.equal(h.session.getState().error, "browser_open_failed");
+  assert.deepEqual(h.failures(), []);
 });

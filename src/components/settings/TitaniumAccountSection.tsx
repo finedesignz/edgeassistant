@@ -3,18 +3,11 @@ import { Button } from "../ui/button";
 import { InfoBox } from "../ui/InfoBox";
 import { SettingsPanel, SettingsPanelRow, SettingsRow } from "../ui/SettingsSection";
 import { useTitaniumAuth } from "../../hooks/useTitaniumAuth";
+import { titaniumErrorKey } from "../../helpers/titanium/titaniumOnboardingPolicy.js";
 
 // Account section when the fork runs on Titanium: sign in through the Titanium hosted
 // login, see the license this app holds, sign out.
 const KNOWN_REASONS = new Set(["no_license", "expired", "audience_mismatch", "unconfigured"]);
-const KNOWN_ERRORS = new Set([
-  "state_mismatch",
-  "no_pending_sign_in",
-  "exchange_unreachable",
-  "invalid_code_verifier",
-  "token_not_found",
-  "app_mismatch",
-]);
 
 export default function TitaniumAccountSection() {
   const { t, i18n } = useTranslation();
@@ -24,9 +17,8 @@ export default function TitaniumAccountSection() {
     ? new Date(auth.license.expiry).toLocaleDateString(i18n.language, { dateStyle: "medium" })
     : null;
   const reason = auth.reason && KNOWN_REASONS.has(auth.reason) ? auth.reason : "invalid";
-  const error = auth.error
-    ? t(`titaniumAccount.errors.${KNOWN_ERRORS.has(auth.error) ? auth.error : "generic"}`)
-    : null;
+  const errorKey = titaniumErrorKey(auth.error);
+  const error = errorKey ? t(errorKey) : null;
 
   return (
     <div>

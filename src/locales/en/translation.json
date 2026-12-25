@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "Couldn't open your browser. Check that a default browser is set, then try again.",
       "state_mismatch": "That sign-in link didn't come from this app. Start sign-in again from here.",
       "no_pending_sign_in": "That sign-in expired or was started elsewhere. Start sign-in again from here.",
       "exchange_unreachable": "Couldn't reach Titanium to finish signing in. Check your connection and try again.",

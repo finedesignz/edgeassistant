@@ -34,6 +34,7 @@ import { useTitaniumAuth } from "../../hooks/useTitaniumAuth";
 import {
   resolveTitaniumSetupAction,
   shouldOfferTitaniumSetup,
+  titaniumErrorKey,
 } from "../../helpers/titanium/titaniumOnboardingPolicy.js";
 import warningBackdrop from "../../assets/onboarding-setup-warning-hero.webp";
 import apiSetupHero from "../../assets/onboarding-api-setup-hero.webp";
@@ -171,6 +172,8 @@ export default function SetupChoiceStep({
       policyAllowsCloud: cloudPolicyAllowed,
     });
   const titaniumAction = resolveTitaniumSetupAction({ titaniumSignedIn: titanium.signedIn });
+  const titaniumSignInError =
+    titaniumAction === "continue" ? null : titaniumErrorKey(titanium.error);
   const chooseTitanium = () => {
     if (titaniumAction === "continue") onSelectTitanium?.();
     else void titanium.signIn();
@@ -391,6 +394,11 @@ export default function SetupChoiceStep({
                     ? t("titaniumAccount.signedOut.pending")
                     : t("onboarding.rehaul.setupChoice.titanium.description")}
                 </p>
+                {titaniumSignInError && (
+                  <p role="alert" className="text-sm leading-[1.4] text-destructive">
+                    {t(titaniumSignInError)}
+                  </p>
+                )}
               </div>
             </div>
             <CardAction brand onClick={chooseTitanium}>

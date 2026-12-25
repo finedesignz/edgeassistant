@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef } from "react";
+import { createElement, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "./ui/useToast";
 import {
@@ -12,6 +12,12 @@ import {
 import { requestMeetingRecordingAutoEnd } from "../helpers/meetingRecordingSession";
 import logger from "../utils/logger";
 import { requestSignIn } from "../utils/requestSignIn";
+import { getTitaniumAuthState, useTitaniumAuth } from "../hooks/useTitaniumAuth";
+import {
+  stepSignInWatch,
+  titaniumErrorKey,
+  watchTitaniumSignIn,
+} from "../helpers/titanium/titaniumOnboardingPolicy.js";
 
 const EMA_PREV = 0.5;
 const EMA_NEXT = 0.5;
@@ -44,6 +50,19 @@ export default function MeetingRecordingMount(): null {
     (s) => s.systemAudioInterruptedNonce
   );
   const micCaptureStatus = useMeetingRecordingStore((s) => s.micCaptureStatus);
+  const {
+    signIn: titaniumSignIn,
+    signedIn: titaniumSignedIn,
+    signedInAt: titaniumSignedInAt,
+    pending: titaniumPending,
+    attempt: titaniumAttempt,
+    error: titaniumError,
+  } = useTitaniumAuth();
+  const titaniumWatch = useRef<ReturnType<typeof watchTitaniumSignIn> | null>(null);
+  const startTitaniumSignIn = useCallback(() => {
+    titaniumWatch.current = watchTitaniumSignIn(getTitaniumAuthState());
+    void titaniumSignIn();
+  }, [titaniumSignIn]);
   const wasMicUnavailable = useRef(false);
   const wasSystemAudioSilent = useRef(false);
 
@@ -83,9 +102,7 @@ export default function MeetingRecordingMount(): null {
     const errorKey = MEETING_ERROR_KEYS[sentinel];
     const needsTitaniumSignIn = sentinel === "titaniumSignInRequired";
     const needsSignIn = sentinel === "signInRequired" || needsTitaniumSignIn;
-    const signIn = needsTitaniumSignIn
-      ? () => void window.electronAPI?.titaniumAuthSignIn?.()
-      : requestSignIn;
+    const signIn = needsTitaniumSignIn ? startTitaniumSignIn : requestSignIn;
     toast({
       title: t("notes.meeting.title"),
       description: errorKey ? t(errorKey, { provider: argument }) : error,
@@ -95,7 +112,39 @@ export default function MeetingRecordingMount(): null {
       actionsAlign: needsSignIn ? "end" : undefined,
     });
     // errorNonce re-fires this toast when the same error repeats back-to-back.
-  }, [error, errorNonce, toast, t]);
+  }, [error, errorNonce, toast, t, startTitaniumSignIn]);
+
+  // The sign-in finishes in the browser, long after the toast that offered it has gone,
+  // so a failure at any step of an attempt started here gets a toast of its own, with a retry.
+  useEffect(() => {
+    const { watch, failure } = stepSignInWatch(titaniumWatch.current, {
+      signedIn: titaniumSignedIn,
+      signedInAt: titaniumSignedInAt,
+      pending: titaniumPending,
+      attempt: titaniumAttempt,
+      error: titaniumError,
+    });
+    titaniumWatch.current = watch;
+    const failureKey = titaniumErrorKey(failure);
+    if (!failureKey) return;
+    toast({
+      title: t("notes.meeting.title"),
+      description: t(failureKey),
+      variant: "destructive",
+      duration: 8000,
+      actions: [{ label: t("common.signIn"), onClick: startTitaniumSignIn }],
+      actionsAlign: "end",
+    });
+  }, [
+    titaniumSignedIn,
+    titaniumSignedInAt,
+    titaniumPending,
+    titaniumAttempt,
+    titaniumError,
+    startTitaniumSignIn,
+    toast,
+    t,
+  ]);
 
   // The store latches this once per recording; the ref keeps dependency
   // changes (e.g. a language switch recreating `t`) from re-firing the toast.

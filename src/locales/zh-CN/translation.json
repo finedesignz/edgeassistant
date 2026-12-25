@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "无法打开浏览器。请确认已设置默认浏览器，然后重试。",
       "state_mismatch": "该登录链接并非由此应用发起。请从这里重新开始登录。",
       "no_pending_sign_in": "该登录已过期或在别处发起。请从这里重新开始。",
       "exchange_unreachable": "无法连接 Titanium 完成登录。请检查网络后重试。",

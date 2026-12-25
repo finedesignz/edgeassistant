@@ -377,6 +377,18 @@ test("a browser that won't open ends the attempt with an error, not a pending si
   assert.equal(states.at(-1).error, "browser_open_failed");
 });
 
+test("a retry clears the last failure before the browser opens", async () => {
+  const { session } = makeSession({ exchange: () => ({ body: {} }) });
+  session.openExternal = async () => {
+    throw new Error("no browser");
+  };
+  const errors = [];
+  session.on("changed", (state) => errors.push(state.error));
+  await session.startSignIn();
+  await session.startSignIn();
+  assert.deepEqual(errors, [null, "browser_open_failed", null, "browser_open_failed"]);
+});
+
 test("a late browser failure leaves a newer or completed sign-in alone", async () => {
   for (const next of ["sign-in", "completed"]) {
     const { session, opened } = makeSession({
@@ -447,5 +459,21 @@ test("a failed save keeps the earlier file only for the same account and license
 
     session.session = null; // as after a restart
     assert.equal(session.load().signedIn, kept, name);
+  }
+});
+
+test("a temp file left by a write cut off mid-save goes at sign-out and at the next start", async () => {
+  for (const step of ["signOut", "load"]) {
+    const { session, opened, dir } = makeSession({
+      exchange: () => ({
+        body: { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY },
+      }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    fs.writeFileSync(`${session.filePath}.tmp`, "enc:{");
+    session[step]();
+    assert.deepEqual(fs.readdirSync(dir), step === "signOut" ? [] : ["titanium-session.bin"], step);
+    assert.equal(session.getState().signedIn, step === "load");
   }
 });

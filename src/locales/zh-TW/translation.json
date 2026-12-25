@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "無法開啟瀏覽器。請確認已設定預設瀏覽器，然後再試一次。",
       "state_mismatch": "此登入連結並非由此應用程式發起。請從這裡重新開始登入。",
       "no_pending_sign_in": "此登入已過期或在別處發起。請從這裡重新開始。",
       "exchange_unreachable": "無法連線到 Titanium 完成登入。請檢查網路後再試一次。",

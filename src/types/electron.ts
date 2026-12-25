@@ -52,6 +52,8 @@ export interface TitaniumAuthState {
   /** Why there is no usable license: signed_out, no_license, expired, audience_mismatch, unconfigured, tampered. */
   reason: string | null;
   pending: boolean;
+  /** Changes with every new sign-in and sign-out, so a surface can follow the attempt it started. */
+  attempt: number;
   /** Last sign-in failure code (state_mismatch, exchange_unreachable, ...), if any. */
   error: string | null;
 }
