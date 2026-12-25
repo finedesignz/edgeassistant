@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
+const { BRAND_NAME } = require("../../src/config/fork.config.json");
 
 function runWithPlatform(platform, fn) {
   const descriptor = Object.getOwnPropertyDescriptor(process, "platform");
@@ -92,7 +93,7 @@ test("main and control panel menus use the Ukrainian dictionary on every platfor
           .map((item) => item.label)
           .filter(Boolean);
         assert.ok(appSubmenuLabels.includes("Налаштування…"));
-        assert.ok(appSubmenuLabels.includes("Вийти з OpenWhispr"));
+        assert.ok(appSubmenuLabels.includes(`Вийти з ${BRAND_NAME}`));
       }
 
       let windowMenu = null;

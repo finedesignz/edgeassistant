@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const React = require("react");
 const { createRoot } = require("react-dom/client");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
+const { BRAND_NAME } = require("../../src/config/fork.config.json");
 const { installInteractiveDom, findElement } = require("../lib/interactiveDom");
 
 const DEFAULT_SCREEN_PERMISSION = {
@@ -307,7 +308,7 @@ test("FinishSetupCoachBar renders prompt and done states cleanly without backdro
     null,
     "coach bar must not use backdrop-blur"
   );
-  assert.match(container.textContent, /Explore OpenWhispr/);
+  assert.match(container.textContent, new RegExp(`Explore ${BRAND_NAME}`));
   const hideTipBtn = findElement(
     container,
     (el) => el.tagName === "BUTTON" && el.getAttribute?.("aria-label") === "Hide tip"
@@ -365,7 +366,7 @@ test("Checklist labels skipped rows for screen readers, drops done strikethrough
   assert.equal(
     findElement(
       container,
-      (el) => el.tagName === "H2" && el.textContent.trim() === "Explore OpenWhispr"
+      (el) => el.tagName === "H2" && el.textContent.trim() === `Explore ${BRAND_NAME}`
     ),
     null,
     "left checklist header omits repeated Explore OpenWhispr title"

@@ -1,8 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { showForkSttLanguageWarning } from "../../config/forkSttLanguage";
-import { useSettingsStore } from "../../stores/settingsStore";
-import { InfoBox } from "../ui/InfoBox";
 import { AlertTriangle, ChevronRight, Monitor, Moon, Sun, X } from "../icons";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -45,6 +42,8 @@ export interface PreferencesSectionProps {
   setTheme: (theme: "light" | "dark" | "auto") => void;
   uiLanguage: string;
   setUiLanguage: (lang: string) => void;
+  /** Fork: shown under the transcription language. */
+  languageNotice?: ReactNode;
   autoStartEnabled: boolean;
   autoStartNeedsApproval: boolean;
   autoStartLoading: boolean;
@@ -99,33 +98,12 @@ export interface PreferencesSectionProps {
   onOpenDictionary?: () => void;
 }
 
-/** Warns when the fork's own English-only speech engine meets another language. */
-function ForkSttLanguageNotice() {
-  const { t } = useTranslation();
-  const show = useSettingsStore((s) =>
-    showForkSttLanguageWarning({
-      cloudTranscriptionProvider: s.cloudTranscriptionProvider,
-      cloudTranscriptionBaseUrl: s.cloudTranscriptionBaseUrl,
-      cloudTranscriptionModel: s.cloudTranscriptionModel,
-      preferredLanguage: s.preferredLanguage,
-      useLocalWhisper: s.useLocalWhisper,
-    })
-  );
-  if (!show) return null;
-  return (
-    <SettingsPanelRow>
-      <InfoBox variant="warning" className="p-3">
-        <p className="text-[13px] text-primary">{t("settings.language.forkSttEnglishOnly")}</p>
-      </InfoBox>
-    </SettingsPanelRow>
-  );
-}
-
 export default function PreferencesSection({
   theme,
   setTheme,
   uiLanguage,
   setUiLanguage,
+  languageNotice,
   autoStartEnabled,
   autoStartNeedsApproval,
   autoStartLoading,
@@ -470,7 +448,7 @@ export default function PreferencesSection({
               )}
             </div>
           </SettingsPanelRow>
-          <ForkSttLanguageNotice />
+          {languageNotice}
 
           {/* After dictation (3-mode control + conditional Keep in clipboard + readiness warning) */}
           <SettingsPanelRow>

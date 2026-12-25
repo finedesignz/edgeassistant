@@ -27,6 +27,9 @@ const USER_DATA_ENTRIES = [
   ".env.tmp",
   "secure-keys",
   "auth-token.bin",
+  // Fork: the Titanium sign-in and the subscription CLI choices.
+  "titanium-session.bin",
+  "llm-cli-prefs.json",
   "account-scope-binding.json",
   "affiliate-candidate.json",
   "affiliate-candidate.json.tmp",

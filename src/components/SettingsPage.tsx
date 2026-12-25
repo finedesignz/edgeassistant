@@ -207,6 +207,28 @@ const RETENTION_DAY_OPTIONS = [1, 7, 14, 30, 60, 90];
 
 const noop = () => {};
 
+/** Warns when the fork's own English-only speech engine meets another language. */
+function ForkSttLanguageNotice() {
+  const { t } = useTranslation();
+  const show = useSettingsStore((s) =>
+    showForkSttLanguageWarning({
+      cloudTranscriptionProvider: s.cloudTranscriptionProvider,
+      cloudTranscriptionBaseUrl: s.cloudTranscriptionBaseUrl,
+      cloudTranscriptionModel: s.cloudTranscriptionModel,
+      preferredLanguage: s.preferredLanguage,
+      useLocalWhisper: s.useLocalWhisper,
+    })
+  );
+  if (!show) return null;
+  return (
+    <SettingsPanelRow>
+      <InfoBox variant="warning" className="p-3">
+        <p className="text-[13px] text-primary">{t("settings.language.forkSttEnglishOnly")}</p>
+      </InfoBox>
+    </SettingsPanelRow>
+  );
+}
+
 function TranscriptionSection({
   accountId,
   isSignedIn,
@@ -2062,6 +2084,7 @@ export default function SettingsPage({
       case "general":
         return (
           <PreferencesSection
+            languageNotice={<ForkSttLanguageNotice />}
             theme={theme}
             setTheme={setTheme}
             uiLanguage={uiLanguage}
