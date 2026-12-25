@@ -163,7 +163,7 @@ async function requestsFrom(t, storage, run) {
     }
     return Response.json({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
   });
-  await run(reasoningService);
+  await run(reasoningService, () => sent);
   assert.ok(sent.length > 0);
   return sent;
 }
@@ -184,7 +184,7 @@ test("self-hosted cleanup never carries the license to the user's own server", a
 test("a key saved for another endpoint never goes to our server from any scope", async (t) => {
   const ours = new URL(OUR_CLEANUP_URL).hostname;
   const scope = { customApiKey: "sk-other", systemPrompt: "x", inferenceScope: "noteFormatting" };
-  const sent = await requestsFrom(t, {}, async (service) => {
+  const sent = await requestsFrom(t, {}, async (service, sent) => {
     await service.processText("hello there", "m", null, {
       ...scope,
       provider: "custom",
@@ -196,13 +196,24 @@ test("a key saved for another endpoint never goes to our server from any scope",
       customApiKey: "sk-other",
     });
     assert.equal(access.apiKey, "license/key.sig");
-    for await (const chunk of service.processTextStreamingAI(
-      [{ role: "user", content: "hi" }],
-      "m",
-      "custom",
-      { ...scope, lanUrl: OUR_CLEANUP_URL }
-    )) {
-      if (chunk.type === "done") break;
+    const { tool, jsonSchema } = await import("ai");
+    const noop = tool({ description: "noop", inputSchema: jsonSchema({ type: "object" }) });
+    // With and without tools take different paths to the endpoint.
+    for (const tools of [undefined, { noop }]) {
+      const before = sent().length;
+      const stream = service.processTextStreamingAI(
+        [{ role: "user", content: "hi" }],
+        "m",
+        "custom",
+        { ...scope, lanUrl: OUR_CLEANUP_URL },
+        tools
+      );
+      try {
+        for await (const chunk of stream) if (chunk.type === "done") break;
+      } catch {
+        // The stub answers with plain JSON, not a stream; only the request matters here.
+      }
+      assert.ok(sent().length > before);
     }
   });
   for (const request of sent) assert.deepEqual(request, [ours, "Bearer license/key.sig"]);
