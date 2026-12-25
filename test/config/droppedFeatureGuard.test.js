@@ -74,6 +74,27 @@ const MOUNT_SITES = [
     id: "shareLink",
     anchor: "syncAndShare",
   },
+  // DictionaryView derives the picker, the locked panel and the shared lists from this state.
+  {
+    file: "src/components/DictionaryView.tsx",
+    id: "sharedDictionary",
+    anchor: "pickerShown = access",
+  },
+  {
+    file: "src/components/ControlPanel.tsx",
+    id: "sharedDictionary",
+    anchor: "<SharedDictionaryArrivalToastListener",
+  },
+  {
+    file: "src/components/ControlPanel.tsx",
+    id: "enterpriseAudio",
+    anchor: "claimEnterpriseAudioTest",
+  },
+  {
+    file: "src/components/SettingsPage.tsx",
+    id: "enterpriseAudio",
+    anchor: "<EnterpriseAudioSettings",
+  },
   { file: "src/utils/signInCloudNudge.ts", id: "signInCloudNudge", anchor: "NaN" },
 ];
 
