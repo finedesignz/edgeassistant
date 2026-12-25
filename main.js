@@ -645,7 +645,12 @@ function initializeCoreManagers() {
       credentials: connectorCredentials,
       database: databaseManager,
       getSalesforceNote: createSalesforceNoteReader({
-        database: databaseManager,
+        database: FORK_IDENTITY.CLOUD_ENABLED
+          ? databaseManager
+          : require("./src/helpers/connectors/titaniumConnectorPolicy").titaniumNoteDatabase(
+              databaseManager,
+              getConnectorAccountId
+            ),
         getAccountId: getConnectorAccountId,
       }),
       logger: debugLogger,

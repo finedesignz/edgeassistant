@@ -92,3 +92,25 @@ test("watchTitaniumAccount fires once per account change and never for a same-ac
   session.set({ accountId: "acc_c" });
   assert.equal(changes, 3);
 });
+
+test("the Salesforce note reader works on the fork's unscoped notes database", () => {
+  const { createSalesforceNoteReader } = require("../../../src/helpers/connectors/salesforceNotes");
+  const {
+    titaniumNoteDatabase,
+  } = require("../../../src/helpers/connectors/titaniumConnectorPolicy");
+  const database = { activeAccountId: null, getNote: (id) => ({ id }) };
+  let account = "titanium-a";
+  const getAccountId = () => account;
+  const read = createSalesforceNoteReader({
+    database: titaniumNoteDatabase(database, getAccountId),
+    getAccountId,
+  });
+  assert.deepEqual(read(1, "titanium-a"), { id: 1 });
+  account = "titanium-b";
+  assert.equal(read(1, "titanium-a"), null, "an action begun by another account is refused");
+  account = null;
+  assert.equal(read(1, "titanium-a"), null, "signed out");
+  account = "titanium-a";
+  database.activeAccountId = "cloud-account";
+  assert.equal(read(1, "titanium-a"), null, "a scoped database still has to match");
+});
