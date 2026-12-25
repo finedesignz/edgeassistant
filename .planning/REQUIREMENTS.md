@@ -89,7 +89,7 @@
 | STT-03       | Phase 4 | Complete (PR #19 merged 2026-11-18): `stt.titaniumlabs.us` live with valid TLS, old Coolify host kept, saved-URL migration         |
 | STT-05..07   | Phase 5 | Planned (05-01, 05-02)                                                                                                              |
 | FEAT-01..03  | Phase 6 | Planned (06-01..06-04)                                                                                                              |
-| FEAT-04..06  | Phase 7 | Planned (07-01..07-03); FEAT-04 dependency IDP-32 merged (titanium-licensing PR #304, 2026-10-14)                                   |
+| FEAT-04..06  | Phase 7 | Merged (#21, gaps #28); FEAT-04 dependency IDP-32 merged (titanium-licensing PR #304, 2026-10-14)                                   |
 
 **Coverage:**
 

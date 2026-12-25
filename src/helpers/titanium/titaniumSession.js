@@ -107,7 +107,15 @@ class TitaniumSession extends EventEmitter {
   async startSignIn() {
     const url = this.buildSignIn();
     this.lastError = null;
-    await this.openExternal(url);
+    const attempt = this.pending;
+    try {
+      await this.openExternal(url);
+    } catch (error) {
+      // Signed out, restarted or already completed: this attempt has nothing to end.
+      if (this.pending !== attempt) return { started: false, error: "superseded" };
+      this.pending = null;
+      return { started: false, error: this.fail("browser_open_failed", error).error };
+    }
     this.emit("changed", this.getState());
     return { started: true };
   }
@@ -133,6 +141,9 @@ class TitaniumSession extends EventEmitter {
     this.pending = null; // single use, whatever happens next
     const generation = this.generation;
 
+    // A newer sign-in or a sign-out owns the state now, so neither this attempt's
+    // session nor its error may replace it.
+    const superseded = () => generation !== this.generation;
     let body;
     try {
       const response = await this.fetchImpl(new URL("/api/exchange", this.config.portalUrl), {
@@ -146,11 +157,12 @@ class TitaniumSession extends EventEmitter {
         signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
       });
       body = await response.json().catch(() => null);
+      if (superseded()) return { ok: false, error: "superseded" };
       if (!response.ok) return this.fail(body?.error || `exchange_http_${response.status}`);
     } catch (error) {
+      if (superseded()) return { ok: false, error: "superseded" };
       return this.fail("exchange_unreachable", error);
     }
-    if (generation !== this.generation) return { ok: false, error: "superseded" };
     if (!body || typeof body.email !== "string" || !body.email) {
       return this.fail("exchange_malformed");
     }
@@ -165,9 +177,10 @@ class TitaniumSession extends EventEmitter {
       accountId: cleanAccountId(body.accountId),
       signedInAt: new Date(this.now()).toISOString(),
     };
+    const previous = this.session;
     this.session = session;
     this.lastError = null;
-    this.persist();
+    this.persist(previous);
     const state_ = this.getState();
     this.emit("changed", state_);
     return { ok: true, state: state_ };
@@ -236,22 +249,40 @@ class TitaniumSession extends EventEmitter {
     this.session = null;
     this.pending = null;
     this.lastError = null;
-    try {
-      this.fs.rmSync(this.filePath, { force: true });
-    } catch {}
+    this.removeFile();
     this.emit("changed", this.getState());
     return this.getState();
   }
 
-  persist() {
+  removeFile(filePath = this.filePath) {
+    try {
+      this.fs.rmSync(filePath, { force: true });
+    } catch {}
+  }
+
+  persist(previous = null) {
     if (!this.session || !this.filePath) return;
+    // Written beside the real file and renamed, so a write that stops halfway
+    // can't damage the earlier one.
+    const tempPath = `${this.filePath}.tmp`;
     try {
       const data = this.encrypt(JSON.stringify(this.session));
-      if (!data) return; // no OS encryption available: keep the session in memory only
-      this.fs.writeFileSync(this.filePath, data, { mode: 0o600 });
+      if (data) {
+        this.fs.writeFileSync(tempPath, data, { mode: 0o600 });
+        this.fs.renameSync(tempPath, this.filePath);
+        return;
+      }
+      // No OS encryption available: keep the session in memory only.
     } catch (error) {
       this.logger?.warn?.("Could not save Titanium session", { error: error?.message }, "titanium");
     }
+    this.removeFile(tempPath);
+    // Not saved. The earlier file may stay only if it restores the same account and
+    // license; any other one would bring back the wrong sign-in on restart.
+    const { accountId, licenseKey } = this.session;
+    const sameSignIn =
+      accountId && previous?.accountId === accountId && previous.licenseKey === licenseKey;
+    if (!sameSignIn) this.removeFile();
   }
 
   load() {

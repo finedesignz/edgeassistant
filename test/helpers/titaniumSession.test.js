@@ -306,3 +306,146 @@ test("a response whose appSlug is missing or different is rejected and stores no
     assert.equal(fs.existsSync(session.filePath), false);
   }
 });
+
+test("an exchange that fails after a sign-out or a newer sign-in reports no error", async () => {
+  for (const failure of ["http", "network"]) {
+    for (const next of ["sign-out", "sign-in"]) {
+      let release;
+      const gate = new Promise((resolve) => (release = resolve));
+      const { session, opened } = makeSession({ exchange: () => ({ body: {} }) });
+      session.fetchImpl = async () => {
+        await gate;
+        if (failure === "network") throw new Error("offline");
+        return { ok: false, status: 400, json: async () => ({ error: "act_expired" }) };
+      };
+      await session.startSignIn();
+      const inFlight = session.handleCallback(callbackFor(opened[0], { act: "act_old" }));
+      if (next === "sign-out") session.signOut();
+      else await session.startSignIn();
+      release();
+      assert.deepEqual(await inFlight, { ok: false, error: "superseded" }, `${failure} ${next}`);
+      assert.equal(session.getState().error, null, `${failure} ${next}`);
+      assert.equal(session.getState().pending, next === "sign-in", `${failure} ${next}`);
+    }
+  }
+});
+
+test("a new account that can't be saved never leaves the previous one to restore", async () => {
+  for (const failure of ["encryption unavailable", "encryption throws", "write fails"]) {
+    let email = "first@b.test";
+    const { session, opened } = makeSession({
+      exchange: () => ({ body: { licenseKey: null, email } }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    assert.equal(fs.existsSync(session.filePath), true);
+
+    if (failure === "encryption unavailable") session.encrypt = () => null;
+    if (failure === "encryption throws") {
+      session.encrypt = () => {
+        throw new Error("keychain locked");
+      };
+    }
+    if (failure === "write fails") {
+      session.fs = {
+        ...fs,
+        writeFileSync: () => {
+          throw new Error("ENOSPC");
+        },
+      };
+    }
+    email = "second@b.test";
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+    assert.equal(session.getState().email, "second@b.test", failure);
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().signedIn, false, failure);
+  }
+});
+
+test("a browser that won't open ends the attempt with an error, not a pending sign-in", async () => {
+  const { session } = makeSession({ exchange: () => ({ body: {} }) });
+  const states = [];
+  session.on("changed", (state) => states.push(state));
+  session.openExternal = async () => {
+    throw new Error("no handler for https");
+  };
+  assert.deepEqual(await session.startSignIn(), { started: false, error: "browser_open_failed" });
+  assert.equal(session.getState().pending, false);
+  assert.equal(session.getState().error, "browser_open_failed");
+  assert.equal(states.at(-1).error, "browser_open_failed");
+});
+
+test("a late browser failure leaves a newer or completed sign-in alone", async () => {
+  for (const next of ["sign-in", "completed"]) {
+    const { session, opened } = makeSession({
+      exchange: () => ({ body: { licenseKey: null, email: "a@b.test" } }),
+    });
+    const openNormally = session.openExternal;
+    let reject;
+    session.openExternal = (url) => {
+      opened.push(url);
+      return new Promise((_resolve, rej) => (reject = rej));
+    };
+    const first = session.startSignIn();
+    session.openExternal = openNormally;
+    if (next === "sign-in") await session.startSignIn();
+    else await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    reject(new Error("no handler for https"));
+    assert.deepEqual(await first, { started: false, error: "superseded" }, next);
+    assert.equal(session.getState().error, null, next);
+    assert.equal(session.getState().pending, next === "sign-in", next);
+    assert.equal(session.getState().signedIn, next === "completed", next);
+  }
+});
+
+test("a write that stops halfway leaves the same account's saved file readable", async () => {
+  for (const step of ["write", "rename"]) {
+    const { session, opened, dir } = makeSession({
+      exchange: () => ({
+        body: { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY },
+      }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    session.fs = {
+      ...fs,
+      writeFileSync: (file, data, options) => {
+        fs.writeFileSync(file, step === "write" ? data.subarray(0, 5) : data, options);
+        if (step === "write") throw new Error("ENOSPC");
+      },
+      renameSync: () => {
+        throw new Error("EBUSY");
+      },
+    };
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().email, "a@b.test", step);
+    assert.deepEqual(fs.readdirSync(dir), ["titanium-session.bin"], step);
+  }
+});
+
+test("a failed save keeps the earlier file only for the same account and license", async () => {
+  const cases = [
+    { name: "same sign-in", second: { accountId: "acc_1", licenseKey: VALID_KEY }, kept: true },
+    { name: "license gone", second: { accountId: "acc_1", licenseKey: null }, kept: false },
+    { name: "other account", second: { accountId: "acc_2", licenseKey: VALID_KEY }, kept: false },
+    { name: "unbound", second: { licenseKey: VALID_KEY }, kept: false },
+  ];
+  for (const { name, second, kept } of cases) {
+    let body = { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY };
+    const { session, opened } = makeSession({ exchange: () => ({ body }) });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    body = { email: "a@b.test", ...second };
+    session.encrypt = () => null;
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[1], { act: "act_2" }));
+
+    session.session = null; // as after a restart
+    assert.equal(session.load().signedIn, kept, name);
+  }
+});
