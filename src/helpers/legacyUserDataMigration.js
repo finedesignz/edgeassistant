@@ -32,20 +32,23 @@ const SKIP_NAMES = new Set([
   "logs",
 ]);
 
+// The newest legacy folder, null when there is none, undefined when one could not be read.
 function newestLegacyDir(appDataDir, legacyNames, fsImpl) {
   let best = null;
+  let unreadable = false;
   for (const name of legacyNames || []) {
     const dir = path.join(appDataDir, name);
     let stat;
     try {
       stat = fsImpl.statSync(dir);
-    } catch {
+    } catch (error) {
+      if (error?.code !== "ENOENT") unreadable = true;
       continue;
     }
     if (!stat.isDirectory()) continue;
     if (!best || stat.mtimeMs > best.mtimeMs) best = { dir, name, mtimeMs: stat.mtimeMs };
   }
-  return best;
+  return best ?? (unreadable ? undefined : null);
 }
 
 /**
@@ -73,9 +76,11 @@ function migrateLegacyUserData({
 
   const legacy = newestLegacyDir(appDataDir, legacyNames, fsImpl);
   if (!legacy) {
-    try {
-      fsImpl.rmSync(pendingFlag, { force: true });
-    } catch {}
+    if (legacy === null) {
+      try {
+        fsImpl.rmSync(pendingFlag, { force: true });
+      } catch {}
+    }
     return { migrated: false, reason: "no_legacy" };
   }
   if (path.resolve(legacy.dir) === path.resolve(targetDir)) {

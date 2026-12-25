@@ -204,3 +204,16 @@ test("a retry with no legacy folder left keeps the profile in use", () => {
   assertKept();
   assert.ok(!fs.existsSync(`${target}.migration-pending`), "nothing left to retry");
 });
+
+test("a legacy folder that cannot be read right now stays queued for the next launch", () => {
+  const { target, launch, assertKept } = profileAfterFailedCopy();
+  launch({
+    ...fs,
+    statSync: () => {
+      throw Object.assign(new Error("locked"), { code: "EACCES" });
+    },
+  });
+  assertKept();
+  assert.equal(launch().migrated, true);
+  assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
+});
