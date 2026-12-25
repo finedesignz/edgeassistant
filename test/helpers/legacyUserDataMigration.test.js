@@ -233,3 +233,64 @@ test("a legacy folder that cannot be read on the first launch is tried again", (
   assert.equal(launch().migrated, true);
   assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
 });
+
+test(
+  "a second launch never moves the profile of an app that is still running",
+  { skip: process.platform === "win32" },
+  () => {
+    const { target, launch } = profileAfterFailedCopy();
+    const lock = path.join(target, "SingletonLock");
+
+    // The running app holds Chromium's lock: a sign-in link just started a second copy.
+    fs.symlinkSync(`${os.hostname()}-${process.pid}`, lock);
+    const before = fs.readdirSync(target).sort();
+    assert.deepEqual(launch(), { migrated: false, reason: "in_use" });
+    assert.deepEqual(fs.readdirSync(target).sort(), before);
+    assert.ok(fs.existsSync(`${target}.migration-pending`));
+
+    // Left behind by a crash: nothing runs, so the retry goes ahead.
+    const gone = require("node:child_process").spawnSync(process.execPath, ["-e", ""]).pid;
+    fs.rmSync(lock);
+    fs.symlinkSync(`${os.hostname()}-${gone}`, lock);
+    assert.equal(launch().migrated, true);
+  }
+);
+
+const unreadableLock = (code) => ({
+  ...fs,
+  readlinkSync: () => {
+    throw Object.assign(new Error(code), { code });
+  },
+});
+
+test("a lock that cannot be read counts as in use", { skip: process.platform === "win32" }, () => {
+  const { launch, assertKept } = profileAfterFailedCopy();
+  assert.equal(launch(unreadableLock("EIO")).reason, "in_use");
+  assertKept();
+});
+
+test("Windows leaves an open profile to the rename, not to a lock link", (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  const { launch } = profileAfterFailedCopy();
+  assert.equal(launch(unreadableLock("EINVAL")).migrated, true);
+});
+
+test(
+  "an app that starts while the retry is copying keeps its profile",
+  { skip: process.platform === "win32" },
+  () => {
+    const { target, launch, assertKept } = profileAfterFailedCopy();
+    const result = launch({
+      ...fs,
+      cpSync: (...args) => {
+        fs.cpSync(...args);
+        fs.symlinkSync(`${os.hostname()}-${process.pid}`, path.join(target, "SingletonLock"));
+      },
+    });
+    assert.equal(result.reason, "in_use");
+    assertKept();
+    assert.ok(fs.existsSync(`${target}.migration-pending`));
+  }
+);

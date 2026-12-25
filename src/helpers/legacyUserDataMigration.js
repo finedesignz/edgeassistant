@@ -8,6 +8,7 @@
 // that live under userData. The legacy folder is never modified, so OpenWhispr keeps
 // working side by side. Models live in ~/.cache/openwhispr and need no copy.
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const MARKER = ".migrated-from.json";
@@ -51,6 +52,30 @@ function newestLegacyDir(appDataDir, legacyNames, fsImpl) {
   return best ?? (unreadable ? undefined : null);
 }
 
+// This runs before the app takes its single-instance lock, so a second launch (a sign-in
+// link, a tray command) gets here while the first still uses the profile. On macOS and
+// Linux Chromium keeps the lock as a link named <host>-<pid>; Windows refuses the rename.
+function profileInUse(dir, fsImpl) {
+  if (process.platform === "win32") return false;
+  let owner;
+  try {
+    owner = fsImpl.readlinkSync(path.join(dir, "SingletonLock"));
+  } catch (error) {
+    // Only a missing lock shows that nothing runs.
+    return error.code !== "ENOENT";
+  }
+  try {
+    const [, host, pid] = /^(.*)-(\d+)$/.exec(owner) || [];
+    // Another machine's lock, on a shared home folder, cannot be checked. If it is stale
+    // the app replaces it when it starts, and the launch after that retries.
+    if (host !== os.hostname()) return true;
+    process.kill(Number(pid), 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
 /**
  * Copy the newest legacy userData folder into `targetDir` when `targetDir` does not exist.
  * Returns { migrated: boolean, from?: string, reason?: string }. Never throws: a failed
@@ -73,6 +98,7 @@ function migrateLegacyUserData({
   ) {
     return { migrated: false, reason: "target_exists" };
   }
+  if (isRetry && profileInUse(targetDir, fsImpl)) return { migrated: false, reason: "in_use" };
 
   const legacy = newestLegacyDir(appDataDir, legacyNames, fsImpl);
   if (legacy === undefined) {
@@ -110,6 +136,11 @@ function migrateLegacyUserData({
     // Rename last, so a crash mid-copy never leaves a half-migrated profile in place.
     // The profile in use is set aside (never deleted) only once its replacement is ready.
     if (isRetry) {
+      // The copy can take minutes: the app may have started meanwhile.
+      if (profileInUse(targetDir, fsImpl)) {
+        fsImpl.rmSync(staging, { recursive: true, force: true });
+        return { migrated: false, reason: "in_use" };
+      }
       const aside = `${targetDir}.unmigrated-${now().getTime()}`;
       fsImpl.renameSync(targetDir, aside);
       setAside = aside;
