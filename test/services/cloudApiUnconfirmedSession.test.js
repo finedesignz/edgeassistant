@@ -22,6 +22,6 @@ test("a request refused for an unvalidated session reads as translated copy", as
 
   await assert.rejects(cloudPost("/api/workspaces", {}), {
     code: "AUTH_CONTEXT_UNVALIDATED",
-    message: en.auth.unconfirmedSession,
+    message: en.auth.unconfirmedSession.replace("{{brand}}", "EdgeAssistant"),
   });
 });

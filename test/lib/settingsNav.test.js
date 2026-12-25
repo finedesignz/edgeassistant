@@ -90,6 +90,8 @@ test("admin sees Developer last in the workspace group", async () => {
       "workspace",
       "workspace",
       "aiModels",
+      // The fork adds Subscriptions.
+      "aiModels",
       "aiModels",
       "system",
       "system",
@@ -218,4 +220,12 @@ test("a build without the hosted cloud shows the Titanium account and no hosted 
   for (const hosted of ["account", "plansBilling", "workspace", "workspacePeople"])
     assert.equal(resolveSettingsSection(hosted, nav), "general");
   assert.equal(resolveSettingsSection("transcription", nav), "speechToText");
+});
+
+test("without the hosted cloud, Titanium replaces the account and workspace pages", async () => {
+  const { buildSettingsNav } = await load();
+  const nav = buildSettingsNav({ ...SIGNED_IN_ADMIN, cloudEnabled: false });
+  assert.deepEqual(ids(nav, "account"), ["titaniumAccount", "general", "toneStyle", "hotkeys"]);
+  assert.deepEqual(ids(nav, "workspace"), []);
+  assert.ok(ids(nav, "aiModels").includes("subscriptions"));
 });
