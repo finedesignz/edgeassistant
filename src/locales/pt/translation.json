@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "Não foi possível abrir o navegador. Verifique se há um navegador padrão definido e tente de novo.",
       "state_mismatch": "Esse link de login não veio deste app. Comece o login novamente por aqui.",
       "no_pending_sign_in": "Esse login expirou ou foi iniciado em outro lugar. Comece novamente por aqui.",
       "exchange_unreachable": "Não foi possível falar com a Titanium para concluir. Verifique sua conexão e tente de novo.",

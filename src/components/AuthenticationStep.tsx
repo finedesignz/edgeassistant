@@ -22,7 +22,10 @@ import ForgotPasswordView from "./ForgotPasswordView";
 import { CompactOnboardingFrame } from "./onboarding/OnboardingShell";
 import { useTitaniumAuth } from "../hooks/useTitaniumAuth";
 import { TITANIUM_ENABLED } from "../config/forkRuntime";
-import { resolveAuthStepMode } from "../helpers/titanium/titaniumOnboardingPolicy.js";
+import {
+  resolveAuthStepMode,
+  titaniumErrorKey,
+} from "../helpers/titanium/titaniumOnboardingPolicy.js";
 import {
   RESUME_DRAFT_PERSIST_DELAY_MS,
   type OnboardingAuthDraft,
@@ -49,16 +52,6 @@ interface AuthenticationStepProps {
 }
 
 type SsoDiscovery = OnboardingSsoDiscoveryDraft;
-
-// Mirrors the keys under titaniumAccount.errors; anything else renders as "generic".
-const TITANIUM_ERROR_KEYS: Record<string, true> = {
-  state_mismatch: true,
-  no_pending_sign_in: true,
-  exchange_unreachable: true,
-  invalid_code_verifier: true,
-  token_not_found: true,
-  app_mismatch: true,
-};
 
 const EXISTING_ACCOUNT_ERROR_CODES = new Set([
   "USER_ALREADY_EXISTS",
@@ -438,11 +431,8 @@ export default function AuthenticationStep({
 
   // No hosted OpenWhispr auth, but the fork signs in through Titanium.
   if (authStepMode === "titanium") {
-    const titaniumError = titanium.error
-      ? t(
-          `titaniumAccount.errors.${titanium.error in TITANIUM_ERROR_KEYS ? titanium.error : "generic"}`
-        )
-      : null;
+    const errorKey = titaniumErrorKey(titanium.error);
+    const titaniumError = errorKey ? t(errorKey) : null;
     return (
       <CompactOnboardingFrame embedded={embedded}>
         <div className={`${frameInset("pt-48")} text-center`}>

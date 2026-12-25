@@ -12,6 +12,7 @@ import {
 import { requestMeetingRecordingAutoEnd } from "../helpers/meetingRecordingSession";
 import logger from "../utils/logger";
 import { requestSignIn } from "../utils/requestSignIn";
+import { titaniumErrorKey } from "../helpers/titanium/titaniumOnboardingPolicy.js";
 
 const EMA_PREV = 0.5;
 const EMA_NEXT = 0.5;
@@ -84,7 +85,18 @@ export default function MeetingRecordingMount(): null {
     const needsTitaniumSignIn = sentinel === "titaniumSignInRequired";
     const needsSignIn = sentinel === "signInRequired" || needsTitaniumSignIn;
     const signIn = needsTitaniumSignIn
-      ? () => void window.electronAPI?.titaniumAuthSignIn?.()
+      ? async () => {
+          const result = await window.electronAPI?.titaniumAuthSignIn?.();
+          // A newer attempt that replaced this one reports for itself.
+          const failure = result?.error === "superseded" ? null : titaniumErrorKey(result?.error);
+          if (failure) {
+            toast({
+              title: t("notes.meeting.title"),
+              description: t(failure),
+              variant: "destructive",
+            });
+          }
+        }
       : requestSignIn;
     toast({
       title: t("notes.meeting.title"),

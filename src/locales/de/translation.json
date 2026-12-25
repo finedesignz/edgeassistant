@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "Dein Browser konnte nicht geöffnet werden. Prüfe, ob ein Standardbrowser festgelegt ist, und versuche es erneut.",
       "state_mismatch": "Dieser Anmeldelink stammt nicht von dieser App. Starte die Anmeldung hier neu.",
       "no_pending_sign_in": "Diese Anmeldung ist abgelaufen oder wurde woanders gestartet. Starte sie hier neu.",
       "exchange_unreachable": "Titanium war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",

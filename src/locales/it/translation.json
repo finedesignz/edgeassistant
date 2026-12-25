@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "Impossibile aprire il browser. Controlla che sia impostato un browser predefinito e riprova.",
       "state_mismatch": "Quel link di accesso non proviene da questa app. Ricomincia l'accesso da qui.",
       "no_pending_sign_in": "Quell'accesso è scaduto o è stato avviato altrove. Ricomincia da qui.",
       "exchange_unreachable": "Impossibile raggiungere Titanium per completare l'accesso. Controlla la connessione e riprova.",

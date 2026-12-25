@@ -496,3 +496,37 @@ test("Corti: leaving a field that was already saved lets no answer save one stil
   await panel.answer({ success: false, errorCode: "network", unverified: true });
   assert.equal(panel.state().cortiTenant, "", "a half-typed tenant waits until it is left");
 });
+
+test("Custom: our server's sign-in button survives an abandoned attempt and shows a failure", async (t) => {
+  let announce;
+  const signedOut = { configured: true, signedIn: false, licensed: false, reason: "signed_out" };
+  const panel = await mount(t, {
+    overrides: {
+      selectedCloudProvider: "custom",
+      selectedCloudModel: "whisper-1",
+      cloudTranscriptionBaseUrl: require("../../src/config/fork.config.json").DEFAULT_STT.baseUrl,
+    },
+    electronAPI: {
+      ...DOWNLOADS,
+      titaniumAuthGetState: async () => ({ ...signedOut, pending: true, error: null }),
+      onTitaniumAuthChanged: (callback) => {
+        announce = callback;
+        return () => {};
+      },
+    },
+  });
+  await panel.wait(0);
+  await panel.answer(REJECTED);
+  const button = (label) => panel.find((node) => node.props?.children === label)[0];
+  const again = button("titaniumAccount.signInAgain");
+  assert.ok(again, "a pending attempt offers another");
+  assert.ok(!again.props.disabled);
+  assert.equal(panel.find((node) => node.props?.role === "alert").length, 0);
+
+  await panel.act(() => announce({ ...signedOut, pending: false, error: "browser_open_failed" }));
+  assert.ok(button("transcription.titaniumSignIn.action"));
+  assert.equal(
+    panel.find((node) => node.props?.role === "alert")[0].props.children,
+    "titaniumAccount.errors.browser_open_failed"
+  );
+});

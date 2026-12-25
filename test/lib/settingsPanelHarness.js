@@ -180,6 +180,7 @@ async function mountSettingsPanel(
       shown = value;
       return render();
     },
+    act,
     unmount,
     find,
     field,

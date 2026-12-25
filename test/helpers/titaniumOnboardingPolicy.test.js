@@ -288,3 +288,15 @@ test("selecting EdgeAssistant cloud through the real store resolves the route to
   assert.equal(after.remoteTranscriptionUrl, "");
   assert.ok(resolveTranscriptionRoute({ settings: after }).endpoint.startsWith(stt.baseUrl));
 });
+
+test("every specific sign-in error has a message, anything else reads as generic", async () => {
+  const { titaniumErrorKey } = await load();
+  const { errors } = require("../../src/locales/en/translation.json").titaniumAccount;
+  for (const code of Object.keys(errors)) {
+    assert.equal(titaniumErrorKey(code), `titaniumAccount.errors.${code}`);
+  }
+  assert.ok(errors.browser_open_failed);
+  assert.equal(titaniumErrorKey("exchange_http_500"), "titaniumAccount.errors.generic");
+  assert.equal(titaniumErrorKey(null), null);
+  assert.equal(titaniumErrorKey(undefined), null);
+});

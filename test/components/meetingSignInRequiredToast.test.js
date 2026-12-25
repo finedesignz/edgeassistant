@@ -10,7 +10,7 @@ const { createRendererServer, installBrowserGlobals, installHookDom, installMicC
 // A Cloud note recording whose realtime-token request is refused used to toast
 // the server's bare "Invalid session" / "Not authenticated" (#2427).
 
-async function startWithResult(t, startResult) {
+async function startWithResult(t, startResult, electronAPI = {}) {
   let root;
   t.after(async () => {
     if (root) await React.act(async () => root.unmount());
@@ -31,6 +31,7 @@ async function startWithResult(t, startResult) {
         onMeetingSystemAudioInterrupted: noop,
         onMeetingSystemAudioResumed: noop,
         onMeetingAutoEndRequested: noop,
+        ...electronAPI,
       },
     },
   });
@@ -105,3 +106,23 @@ test("a session that expires mid-recording is explained without a Sign in action
   assert.equal(toast.description, i18n.t("notes.meeting.signInExpired"));
   assert.equal(toast.actions, undefined);
 });
+
+for (const [error, message] of [
+  ["browser_open_failed", "titaniumAccount.errors.browser_open_failed"],
+  ["superseded", null],
+  [undefined, null],
+]) {
+  test(`Titanium sign-in from the toast, result ${error ?? "started"}`, async (t) => {
+    const { toast, i18n } = await startWithResult(
+      t,
+      { success: false, error: "Sign in", code: "TITANIUM_SIGN_IN_REQUIRED" },
+      { titaniumAuthSignIn: async () => ({ started: !error, error }) }
+    );
+    assert.equal(toast.description, i18n.t("notes.meeting.titaniumSignInRequired"));
+    await toast.actions[0].onClick();
+    assert.deepEqual(
+      globalThis.__signInToasts.slice(1).map((next) => next.description),
+      message ? [i18n.t(message)] : []
+    );
+  });
+}

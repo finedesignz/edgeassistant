@@ -449,3 +449,19 @@ test("a failed save keeps the earlier file only for the same account and license
     assert.equal(session.load().signedIn, kept, name);
   }
 });
+
+test("a temp file left by a write cut off mid-save goes at sign-out and at the next start", async () => {
+  for (const step of ["signOut", "load"]) {
+    const { session, opened, dir } = makeSession({
+      exchange: () => ({
+        body: { email: "a@b.test", accountId: "acc_1", licenseKey: VALID_KEY },
+      }),
+    });
+    await session.startSignIn();
+    await session.handleCallback(callbackFor(opened[0], { act: "act_1" }));
+    fs.writeFileSync(`${session.filePath}.tmp`, "enc:{");
+    session[step]();
+    assert.deepEqual(fs.readdirSync(dir), step === "signOut" ? [] : ["titanium-session.bin"], step);
+    assert.equal(session.getState().signedIn, step === "load");
+  }
+});

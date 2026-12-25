@@ -7,6 +7,7 @@ import { isTitaniumServiceUrl } from "../helpers/titanium/titaniumHosts";
 import {
   resolveSttEndpointNotice,
   stepSttRetry,
+  titaniumErrorKey,
 } from "../helpers/titanium/titaniumOnboardingPolicy.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Download, Trash2, Cloud, Lock, X, Zap, Check, CircleAlert } from "./icons";
@@ -1212,6 +1213,7 @@ export default function TranscriptionModelPicker({
     });
   }, [check.phase, checkedFields, isCustom, refused, followKeyDraft]);
   const titaniumAuth = useTitaniumAuth();
+  const titaniumSignInError = titaniumErrorKey(titaniumAuth.error);
   const sttNotice = isCustom
     ? resolveSttEndpointNotice({
         refused,
@@ -1505,14 +1507,18 @@ export default function TranscriptionModelPicker({
                   </div>
 
                   {sttNotice === "titaniumSignIn" && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => void titaniumAuth.signIn()}
-                      disabled={titaniumAuth.pending}
-                    >
-                      {t("transcription.titaniumSignIn.action")}
-                    </Button>
+                    <div className="space-y-1.5">
+                      <Button type="button" size="sm" onClick={() => void titaniumAuth.signIn()}>
+                        {titaniumAuth.pending
+                          ? t("titaniumAccount.signInAgain")
+                          : t("transcription.titaniumSignIn.action")}
+                      </Button>
+                      {titaniumSignInError && (
+                        <p role="alert" className="text-xs text-destructive">
+                          {t(titaniumSignInError)}
+                        </p>
+                      )}
+                    </div>
                   )}
 
                   {/azure\.com/i.test(cloudTranscriptionBaseUrl || "") && (

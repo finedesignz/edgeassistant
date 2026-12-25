@@ -19,6 +19,23 @@ export function resolveAuthStepMode({ authConfigured, titaniumEnabled }) {
   return titaniumEnabled ? "titanium" : "unconfigured";
 }
 
+// Mirrors the keys under titaniumAccount.errors; any other code reads as "generic".
+const TITANIUM_ERROR_CODES = new Set([
+  "browser_open_failed",
+  "state_mismatch",
+  "no_pending_sign_in",
+  "exchange_unreachable",
+  "invalid_code_verifier",
+  "token_not_found",
+  "app_mismatch",
+]);
+
+/** The translation key for a failed Titanium sign-in, or null when there is no failure. */
+export function titaniumErrorKey(error) {
+  if (!error) return null;
+  return `titaniumAccount.errors.${TITANIUM_ERROR_CODES.has(error) ? error : "generic"}`;
+}
+
 /** Whether onboarding may show the auth step instead of forcing the guest path. */
 export function shouldOfferAuthStep({ cloudEnabled, titaniumEnabled }) {
   return Boolean(cloudEnabled || titaniumEnabled);

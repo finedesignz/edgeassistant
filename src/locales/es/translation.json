@@ -5167,6 +5167,7 @@
       }
     },
     "errors": {
+      "browser_open_failed": "No se pudo abrir el navegador. Comprueba que haya un navegador predeterminado e inténtalo de nuevo.",
       "state_mismatch": "Ese enlace de inicio de sesión no procede de esta app. Vuelve a iniciar sesión desde aquí.",
       "no_pending_sign_in": "Ese inicio de sesión caducó o se inició en otro lugar. Vuelve a iniciar sesión desde aquí.",
       "exchange_unreachable": "No se pudo conectar con Titanium para terminar. Comprueba tu conexión e inténtalo de nuevo.",
