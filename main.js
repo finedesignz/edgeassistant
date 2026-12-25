@@ -890,6 +890,7 @@ ipcMain.handle("claim-enterprise-audio-test", () => {
   return pendingEnterpriseAudioTest;
 });
 function handleEnterpriseAudioLink(url) {
+  if (!FORK_IDENTITY.CLOUD_ENABLED) return false;
   const request = require("./src/helpers/enterpriseAudioDeepLink").parseEnterpriseAudioDeepLink(
     url,
     OAUTH_PROTOCOL

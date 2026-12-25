@@ -570,3 +570,32 @@ test("account deletion still deletes the note mirrors when the enterprise vault 
   assert.equal(result.success, true);
   assert.deepEqual(mirrored, [11, 12]);
 });
+
+test("without the hosted cloud a leftover token never blocks meetings or uploads", async (t) => {
+  const forkConfig = require("../../src/config/forkConfig");
+  const cloudEnabled = forkConfig.CLOUD_ENABLED;
+  forkConfig.CLOUD_ENABLED = false;
+  const previousToken = tokenState;
+  // Copied over from an OpenWhispr install; nothing in this build can check or clear it.
+  tokenState = { token: "left-over", generation: 1 };
+  const IPCHandlers = require(handlersModulePath);
+  const Ctor = IPCHandlers.default || IPCHandlers;
+  const forkThis = buildFakeThis();
+  t.after(() => {
+    forkConfig.CLOUD_ENABLED = cloudEnabled;
+    tokenState = previousToken;
+    forkThis.metaActivation?.dispose?.();
+  });
+  Ctor.prototype.setupHandlers.call(forkThis);
+  const guard = forkThis._audioFeaturePolicy;
+  const allowed = async () => {
+    for (const purpose of ["meeting", "upload"]) {
+      assert.deepEqual(await guard.run({}, purpose, () => ({ success: true })), { success: true });
+    }
+  };
+
+  assert.equal(guard.failure("meeting"), null, "allowed from startup");
+  await allowed();
+  guard.invalidate();
+  await allowed();
+});

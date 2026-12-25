@@ -6922,6 +6922,9 @@ class IPCHandlers {
     this._audioFeaturePolicy = createAudioFeaturePolicy({
       getPolicy: async (event, { refresh = false } = {}) => {
         const generation = tokenStore.getState().generation;
+        // No hosted cloud, no organization policy: a token left by an OpenWhispr install
+        // has nowhere to be checked and must not block meetings and uploads.
+        if (!forkConfig.CLOUD_ENABLED) return guestAudioPolicy(generation);
         const authHeaders = event.sender
           ? await getAuthHeader(event)
           : await getAuthHeaderFromWindow(
@@ -6956,7 +6959,8 @@ class IPCHandlers {
     // Signed in, load the policy now (from cache when offline): an app started
     // to the tray has no control panel to fetch it, and the tray item, the
     // meeting hotkey, and calendar reminders all read this snapshot.
-    if (!tokenStore.get()) this._audioFeaturePolicy.update(guestAudioPolicy());
+    if (!tokenStore.get() || !forkConfig.CLOUD_ENABLED)
+      this._audioFeaturePolicy.update(guestAudioPolicy());
     else void this._audioFeaturePolicy.resolve("meeting");
 
     registerProductHelpIpc({
@@ -10068,6 +10072,8 @@ class IPCHandlers {
 
     // Pre-warm: fetch tokens + connect WebSockets before user hits record
     const prepareMeetingTranscription = async (event, options = {}, signal) => {
+      // Snapshot before any await, so a cancel at any point of the prepare discards it.
+      const cancelGeneration = meetingPrepareCancelGeneration;
       options = await resolveEnterpriseMeetingOptions(event, options);
       if (meetingTranscriptionPrepareInProgress || meetingTranscriptionStartInProgress) {
         debugLogger.debug("Meeting transcription prepare already in progress, ignoring");
@@ -10082,8 +10088,6 @@ class IPCHandlers {
         return { success: true };
       }
 
-      // Snapshot before any await, so a cancel at any point of the prepare discards it.
-      const cancelGeneration = meetingPrepareCancelGeneration;
       const { mode: systemAudioMode } = await getMeetingSystemAudioPlan();
       const requestedConnectionKey = getMeetingConnectionKey(options, credentialGeneration);
 
