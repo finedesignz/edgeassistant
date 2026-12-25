@@ -325,6 +325,8 @@ async function openApp(t, { noteCount = 1, write = () => {} } = {}) {
       });
     },
     autoStart: { scheduleRelaunch: () => app.relaunches++ },
+    // Fork: wired next to the save-before-relaunch hook, and no part of quitting.
+    initLlmCliIpc: () => {},
     generationChanged: () => false,
     tokenStore: { get: () => null },
     broadcastToWindows: (channel, payload) =>
