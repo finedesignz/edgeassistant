@@ -533,13 +533,17 @@ async function rebind(key: string): Promise<void> {
     else failAwaitingRetry(key, prepareFailure(prepared));
     return;
   }
-  const identityChanged =
+  const senderChanged =
     entry.preview.accountLabel !== prepared.preview.accountLabel ||
-    entry.preview.workspaceLabel !== prepared.preview.workspaceLabel ||
-    entry.preview.destinationLabel !== prepared.preview.destinationLabel;
-  // Prepared again: an earlier failure and any previously picked channel belong to the old action.
+    entry.preview.workspaceLabel !== prepared.preview.workspaceLabel;
+  const identityChanged =
+    senderChanged || entry.preview.destinationLabel !== prepared.preview.destinationLabel;
+  // Prepared again: an earlier failure belongs to the old action.
   pending.failure = undefined;
-  const draft = entry.draft.channel ? { ...entry.draft, channel: undefined } : entry.draft;
+  // A picked channel goes with its workspace. Under the same login it stays, or the
+  // next Send would post to the original channel; main checks the id again at Send.
+  const draft =
+    senderChanged && entry.draft.channel ? { ...entry.draft, channel: undefined } : entry.draft;
   patchEntry(key, { actionId: prepared.actionId, preview: prepared.preview, draft });
   // Display labels cannot prove that a new action has the same sender or destination.
   waitForUserAgain(key, {

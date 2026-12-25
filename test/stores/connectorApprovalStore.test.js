@@ -1231,6 +1231,35 @@ test("rebind clears a previously picked Slack channel so reconnects never submit
   assert.equal(card.calls.commit[0].edits.channel, undefined);
 });
 
+test("Retry under the same login still posts to the channel the user picked", async (t) => {
+  const slackPreview = {
+    ...PREVIEW,
+    verbKey: "slackPost",
+    destinationLabel: "#eng",
+    channel: "C111",
+  };
+  const picked = { id: "C222", label: "#leads" };
+  const card = await rebindCard(t, {
+    preview: slackPreview,
+    commits: [FAILED, POSTED],
+    prepares: [READY("retried-action", slackPreview)],
+  });
+  card.store.updateApprovalDraft(card.key, { channel: picked });
+
+  await card.store.approveAction(card.key);
+  assert.equal(card.entry().state, "failed");
+  await card.store.retryApproval(card.key);
+  assert.equal(card.entry().actionId, "retried-action");
+  assert.deepEqual(card.entry().draft.channel, picked);
+
+  await card.store.approveAction(card.key);
+  assert.equal((await card.outcome).state, "sent");
+  assert.deepEqual(
+    card.calls.commit.map((call) => call.edits.channel),
+    ["C222", "C222"]
+  );
+});
+
 test("Salesforce activity titles stay on one line and CRM edits preserve other characters", async (t) => {
   const { store, electron, request, key } = await emailCards(t);
   const value = "葛\u{E0100} 3\u200F/12";
