@@ -56,6 +56,7 @@ function newestLegacyDir(appDataDir, legacyNames, fsImpl) {
 // link, a tray command) gets here while the first still uses the profile. On macOS and
 // Linux Chromium keeps the lock as a link named <host>-<pid>; Windows refuses the rename.
 function profileInUse(dir, fsImpl) {
+  if (process.platform === "win32") return false;
   let owner;
   try {
     owner = fsImpl.readlinkSync(path.join(dir, "SingletonLock"));

@@ -256,16 +256,25 @@ test(
   }
 );
 
-test("a lock that cannot be read counts as in use", () => {
+const unreadableLock = (code) => ({
+  ...fs,
+  readlinkSync: () => {
+    throw Object.assign(new Error(code), { code });
+  },
+});
+
+test("a lock that cannot be read counts as in use", { skip: process.platform === "win32" }, () => {
   const { launch, assertKept } = profileAfterFailedCopy();
-  const result = launch({
-    ...fs,
-    readlinkSync: () => {
-      throw Object.assign(new Error("I/O error"), { code: "EIO" });
-    },
-  });
-  assert.equal(result.reason, "in_use");
+  assert.equal(launch(unreadableLock("EIO")).reason, "in_use");
   assertKept();
+});
+
+test("Windows leaves an open profile to the rename, not to a lock link", (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  const { launch } = profileAfterFailedCopy();
+  assert.equal(launch(unreadableLock("EINVAL")).migrated, true);
 });
 
 test(
