@@ -72,11 +72,7 @@ jobs:
   build-linux:
     # Surface packaging failures while tests run; Desktop CI still requires both.
     needs: changes
-    if: >-
-      github.repository == 'OpenWhispr/openwhispr' &&
-      needs.changes.outputs.desktop == 'true' &&
-      (github.event_name != 'pull_request' ||
-      (github.base_ref == 'main' && needs.changes.outputs.build == 'true'))
+    if: github.repository == 'OpenWhispr/openwhispr' && needs.changes.outputs.desktop == 'true' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && needs.changes.outputs.build == 'true'))
     # SQLite is compiled here and links the runner's glibc: on 24.04 or later it
     # needs GLIBC_2.38 and the app no longer starts on Ubuntu 22.04 (#3114). The
     # 26.04 runner's amd64v3 loader also cannot run the older-CPU checks.
