@@ -95,6 +95,9 @@ const MOUNT_SITES = [
     id: "enterpriseAudio",
     anchor: "<EnterpriseAudioSettings",
   },
+  // SettingsModal computes the gate once (showSwitcher) for both header sizes.
+  { file: "src/components/SettingsModal.tsx", id: "workspaceSwitcher", anchor: "showSwitcher" },
+  { file: "src/components/CreatorLinkField.tsx", id: "affiliate", anchor: "!state.enabled" },
   { file: "src/utils/signInCloudNudge.ts", id: "signInCloudNudge", anchor: "NaN" },
 ];
 

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { SITE_URL } from "../../config/forkRuntime";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "../icons";
 import { Button } from "../ui/button";
@@ -9,7 +10,7 @@ import { useBillingRefreshOnReturn } from "../../hooks/useBillingRefreshOnReturn
 import { WorkspacesService } from "../../services/WorkspacesService";
 import { useWorkspaceStore } from "../../stores/workspaceStore";
 
-const CONTACT_SALES_URL = "https://openwhispr.com/contact-sales";
+const CONTACT_SALES_URL = `${SITE_URL}/contact-sales`;
 
 interface Props {
   action: WorkspacePlanAction;

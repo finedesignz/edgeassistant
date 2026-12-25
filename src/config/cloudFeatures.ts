@@ -15,6 +15,7 @@ export const CLOUD_ONLY_FEATURES = [
   "shareLink",
   "sharedDictionary",
   "enterpriseAudio",
+  "affiliate",
 ] as const;
 
 export type CloudFeatureId = (typeof CLOUD_ONLY_FEATURES)[number];

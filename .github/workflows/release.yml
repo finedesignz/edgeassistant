@@ -46,6 +46,8 @@ jobs:
       - name: Run quality checks
         run: npm run quality-check
       - name: Check the model registry serves this build
+        # The fork ships its bundled list and never reads the published one.
+        if: github.repository == 'OpenWhispr/openwhispr'
         run: npm run model-registry:release-check
       - name: Check translations
         run: npm run i18n:check

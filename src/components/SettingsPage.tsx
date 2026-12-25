@@ -2,6 +2,7 @@ import {
   BRAND_NAME,
   CLOUD_ENABLED,
   DEFAULT_STT,
+  MODEL_REGISTRY_UPDATES,
   SITE_URL,
   TITANIUM,
   TITANIUM_ENABLED,
@@ -4576,17 +4577,19 @@ EOF`,
                     <Toggle checked={telemetryEnabled} onChange={setTelemetryEnabled} />
                   </SettingsRow>
                 </SettingsPanelRow>
-                <SettingsPanelRow>
-                  <SettingsRow
-                    label={t("settingsPage.privacy.modelListUpdates")}
-                    description={t("settingsPage.privacy.modelListUpdatesDescription")}
-                  >
-                    <Toggle
-                      checked={modelListUpdates}
-                      onChange={(enabled) => void updateModelListUpdates(enabled)}
-                    />
-                  </SettingsRow>
-                </SettingsPanelRow>
+                {MODEL_REGISTRY_UPDATES && (
+                  <SettingsPanelRow>
+                    <SettingsRow
+                      label={t("settingsPage.privacy.modelListUpdates")}
+                      description={t("settingsPage.privacy.modelListUpdatesDescription")}
+                    >
+                      <Toggle
+                        checked={modelListUpdates}
+                        onChange={(enabled) => void updateModelListUpdates(enabled)}
+                      />
+                    </SettingsRow>
+                  </SettingsPanelRow>
+                )}
               </SettingsPanel>
             </div>
 

@@ -3,13 +3,15 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "./icons";
 import { Input } from "./ui/input";
 import { useAffiliateStore } from "../stores/affiliateStore";
+import { CLOUD_ENABLED } from "../config/forkRuntime";
+import { cloudFeatureVisible } from "../config/cloudFeatures";
 
 export default function CreatorLinkField(): ReactElement | null {
   const { t } = useTranslation();
   const state = useAffiliateStore();
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  if (!state.enabled) return null;
+  if (!cloudFeatureVisible("affiliate", CLOUD_ENABLED) || !state.enabled) return null;
   if (state.saved)
     return (
       <p className="py-2 text-start text-xs text-muted-foreground" role="status">

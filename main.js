@@ -1377,6 +1377,10 @@ async function startApp() {
     clientContract: registryMetadata.clientContract,
     trustedKeys: registryTrustedKeys,
     appVersion: app.getVersion(),
+    // Fork: the catalog changes with our releases, not when OpenWhispr publishes one.
+    isEnabled: () =>
+      FORK_IDENTITY.MODEL_REGISTRY_UPDATES &&
+      process.env.OPENWHISPR_MODEL_REGISTRY_MODE !== "bundled",
     applySnapshot: (snapshot) =>
       replaceRegistryData({
         ...snapshot,

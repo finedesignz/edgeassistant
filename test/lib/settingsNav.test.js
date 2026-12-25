@@ -26,6 +26,7 @@ test("signed out shows no workspace group", async () => {
     "plansBilling",
     "speechToText",
     "llms",
+    "subscriptions",
     "privacyData",
     "system",
   ]);
@@ -196,4 +197,25 @@ test("a meeting's refusal opens Speech-to-Text on its Note Recording tab", async
   assert.equal(isProviderSettingsTarget("noteRecording"), true);
   assert.equal(nav.SECTION_ALIASES.noteRecording, "speechToText");
   assert.equal(nav.LEGACY_SUB_TAB.noteRecording, "noteRecording");
+});
+
+test("a build without the hosted cloud shows the Titanium account and no hosted section", async () => {
+  const { buildSettingsNav, resolveSettingsSection } = await load();
+  const nav = buildSettingsNav({ ...SIGNED_IN_ADMIN, cloudEnabled: false });
+
+  assert.deepEqual(ids(nav), [
+    "titaniumAccount",
+    "general",
+    "toneStyle",
+    "hotkeys",
+    "speechToText",
+    "llms",
+    "subscriptions",
+    "privacyData",
+    "system",
+  ]);
+  assert.equal(resolveSettingsSection(undefined, nav), "titaniumAccount");
+  for (const hosted of ["account", "plansBilling", "workspace", "workspacePeople"])
+    assert.equal(resolveSettingsSection(hosted, nav), "general");
+  assert.equal(resolveSettingsSection("transcription", nav), "speechToText");
 });

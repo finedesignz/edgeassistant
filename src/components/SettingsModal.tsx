@@ -25,6 +25,7 @@ import {
 import SidebarModal, { type SidebarItem } from "./ui/SidebarModal";
 import SettingsPage from "./SettingsPage";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
+import { cloudFeatureVisible } from "../config/cloudFeatures";
 import { useAuth } from "../hooks/useAuth";
 import { workspaceCan } from "../lib/capabilities";
 import { settingsWorkspace } from "../lib/workspaceSwitcher";
@@ -88,6 +89,8 @@ export default function SettingsModal({
     ? workspaceCan(activeWorkspace, "manage_settings")
     : false;
   const signedIn = Boolean(isSignedIn);
+
+  const showSwitcher = cloudFeatureVisible("workspaceSwitcher", CLOUD_ENABLED) && signedIn;
 
   const nav = useMemo(
     () =>
@@ -173,8 +176,8 @@ export default function SettingsModal({
       sidebarItems={sidebarItems}
       activeSection={activeSection}
       onSectionChange={handleSectionChange}
-      header={signedIn ? <WorkspaceSwitcher placement="settings" /> : undefined}
-      compactHeader={signedIn ? <WorkspaceSwitcher placement="settings" compact /> : undefined}
+      header={showSwitcher ? <WorkspaceSwitcher placement="settings" /> : undefined}
+      compactHeader={showSwitcher ? <WorkspaceSwitcher placement="settings" compact /> : undefined}
       notice={
         policyManaged
           ? {
