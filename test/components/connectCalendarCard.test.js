@@ -5,7 +5,7 @@ const { createRoot } = require("react-dom/client");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
 const { installInteractiveDom, findElement } = require("../lib/interactiveDom");
 
-async function mountCard(t, { platform, state = {} }) {
+async function mountCard(t, { platform, state = {}, oauthConfigured }) {
   let root;
   t.after(async () => {
     if (root) await React.act(async () => root.unmount());
@@ -33,7 +33,9 @@ async function mountCard(t, { platform, state = {} }) {
     "/components/ConnectCalendarCard.tsx"
   );
   root = createRoot(container);
-  await React.act(async () => root.render(React.createElement(ConnectCalendarCard)));
+  await React.act(async () =>
+    root.render(React.createElement(ConnectCalendarCard, { oauthConfigured }))
+  );
   const button = (label) =>
     findElement(container, (el) => el.tagName === "BUTTON" && el.textContent.trim() === label);
   const click = (el) =>
@@ -80,4 +82,13 @@ test("a denied Apple Calendar points to Privacy settings", async (t) => {
   globalThis.window.electronAPI.openCalendarPrivacySettings = async () => opened++;
   await click(button("integrations.appleCalendar.openSettings"));
   assert.equal(opened, 1);
+});
+
+test("a calendar without a client id in this build is not offered", async (t) => {
+  const card = await mountCard(t, {
+    platform: "win32",
+    oauthConfigured: { google: true, microsoft: false },
+  });
+  assert.ok(card.button("Google"));
+  assert.equal(card.button("Outlook"), null);
 });
