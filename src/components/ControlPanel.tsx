@@ -227,6 +227,7 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const [audioTestLink, setAudioTestLink] = useState<EnterpriseAudioTestLink | null>(null);
   useEffect(() => {
+    if (!cloudFeatureVisible("enterpriseAudio", CLOUD_ENABLED)) return;
     const claim = (): void => {
       void window.electronAPI?.claimEnterpriseAudioTest?.().then((link) => {
         if (link) setAudioTestLink(link);
@@ -1391,7 +1392,9 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
       <BackgroundActionToastListener />
       <AssistantNoteUndoListener />
       <SpaceSyncToastListener />
-      <SharedDictionaryArrivalToastListener onViewWords={showDictionary} />
+      {cloudFeatureVisible("sharedDictionary", CLOUD_ENABLED) && (
+        <SharedDictionaryArrivalToastListener onViewWords={showDictionary} />
+      )}
     </div>
   );
 }

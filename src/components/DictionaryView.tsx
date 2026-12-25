@@ -40,6 +40,8 @@ import {
   type SortKey,
 } from "./dictionary/dictionaryViewModel";
 import { useSettings } from "../hooks/useSettings";
+import { CLOUD_ENABLED } from "../config/forkRuntime";
+import { cloudFeatureVisible } from "../config/cloudFeatures";
 import { useWorkspace } from "../hooks/useWorkspace";
 import { useAuth } from "../hooks/useAuth";
 import { useSharedDictionaryStore, type ListKey } from "../stores/sharedDictionaryStore";
@@ -206,7 +208,7 @@ export default function DictionaryView({ onUpgrade }: DictionaryViewProps): Reac
 
   const access = resolveSharedAccessState({
     status,
-    signedIn: isSignedIn,
+    signedIn: cloudFeatureVisible("sharedDictionary", CLOUD_ENABLED) && isSignedIn,
     workspace,
     serverPaused: snapshot?.meta?.paused ?? null,
     hasWords:

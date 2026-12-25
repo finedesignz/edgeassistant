@@ -9,10 +9,12 @@ test("the registry lists exactly the dropped cloud features", async () => {
     [...CLOUD_ONLY_FEATURES].sort(),
     [
       "cloudBackup",
+      "enterpriseAudio",
       "enterpriseCheckout",
       "leaderboard",
       "referral",
       "shareLink",
+      "sharedDictionary",
       "signInCloudNudge",
       "teamJoin",
       "upgradePrompt",

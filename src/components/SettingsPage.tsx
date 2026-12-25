@@ -835,7 +835,7 @@ function TranscriptionSection({
     <div className="space-y-4">
       {errorCard}
       {managedCard}
-      <EnterpriseAudioSettings />
+      {cloudFeatureVisible("enterpriseAudio", CLOUD_ENABLED) && <EnterpriseAudioSettings />}
       {!errorCard && !managedCard && (
         <>
           {enterpriseTranscriptionSetupMode === "manual" && managedAvailable.kind === "managed" && (
