@@ -665,10 +665,14 @@ function TranscriptionSection({
   const handleTranscriptionModeSelect = (mode: InferenceMode | "titanium") => {
     if (mode === "titanium") {
       if (!titaniumTabOffered) return;
-      // Always applied, even when active: it clears any stale self-hosted URL.
-      useSettingsStore
-        .getState()
-        .setCloudTranscriptionForAllScopes(titaniumEngineSettings(DEFAULT_STT));
+      const settings = titaniumEngineSettings(DEFAULT_STT);
+      if (activeTranscriptionTab === "titanium") {
+        // Already picked: only clear a stale self-hosted URL, and leave alone what Note
+        // Recording and uploads were set to since.
+        updateTranscriptionSettings(settings);
+        return;
+      }
+      useSettingsStore.getState().setCloudTranscriptionForAllScopes(settings);
       toast({
         title: t("settingsPage.transcription.toasts.switchedTitanium.title"),
         description: t("settingsPage.transcription.toasts.switchedTitanium.description"),

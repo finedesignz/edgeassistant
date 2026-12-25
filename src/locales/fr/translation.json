@@ -3264,7 +3264,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} cloud",
-          "description": "Utilisation de la transcription cloud de {{brand}}."
+          "description": "La dictée, l’enregistrement de notes et les imports audio utilisent maintenant {{brand}} cloud."
         }
       },
       "gpuDevice": {

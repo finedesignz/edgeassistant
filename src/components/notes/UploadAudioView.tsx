@@ -47,6 +47,8 @@ import {
   MEETINGS_FOLDER_NAME,
   folderMutationErrorDescription,
 } from "./shared";
+import { DEFAULT_STT, TITANIUM } from "../../config/forkRuntime";
+import { isTitaniumServiceUrl } from "../../helpers/titanium/titaniumHosts";
 import { useAuth } from "../../hooks/useAuth";
 import { useUsage } from "../../hooks/useUsage";
 import { requestSignIn } from "../../utils/requestSignIn";
@@ -393,6 +395,12 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
 
   // Mode detection
   const isSelfHosted = transcriptionMode === "self-hosted" && !useLocalWhisper;
+  // EdgeAssistant cloud keeps its address in the custom base URL, so it has no server URL.
+  const usesTitaniumCloud =
+    isSelfHosted &&
+    !remoteTranscriptionUrl?.trim() &&
+    cloudTranscriptionProvider === "custom" &&
+    isTitaniumServiceUrl(cloudTranscriptionBaseUrl, { DEFAULT_STT, TITANIUM });
   const isByok = !useLocalWhisper && !isOpenWhisprCloud;
   // OpenRouter uploads (its tab, or a Custom endpoint on its host) go out in
   // 4-minute pieces and Sarvam's in 30-second ones, so no whole-file cap applies
@@ -522,7 +530,7 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
       }
       if (!useLocalWhisper) {
         if (isSelfHosted) {
-          if (!cancelled) setProviderReady(!!remoteTranscriptionUrl?.trim());
+          if (!cancelled) setProviderReady(usesTitaniumCloud || !!remoteTranscriptionUrl?.trim());
         } else if (cloudTranscriptionProvider === "custom") {
           const route = resolveTranscriptionRoute({
             settings: { cloudTranscriptionProvider, cloudTranscriptionBaseUrl },
@@ -588,6 +596,7 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
     managedActive,
     isOpenWhisprCloud,
     isSelfHosted,
+    usesTitaniumCloud,
     remoteTranscriptionUrl,
     useLocalWhisper,
     localTranscriptionProvider,
@@ -625,6 +634,7 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
       if (localTranscriptionProvider === "cohere") return `Cohere · ${cohereModel || "default"}`;
       return `Whisper · ${whisperModel || "base"}`;
     }
+    if (usesTitaniumCloud) return t("settingsPage.transcription.modes.titanium");
     if (isSelfHosted) {
       const name = t("settingsPage.transcription.modes.selfHosted");
       return remoteTranscriptionModel ? `${name} · ${remoteTranscriptionModel}` : name;
@@ -1166,7 +1176,11 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
     if (useLocalWhisper) return t("notes.upload.transcribingLocal");
     if (isSelfHosted) {
       return t("notes.upload.transcribingProvider", {
-        provider: t("settingsPage.transcription.modes.selfHosted"),
+        provider: t(
+          usesTitaniumCloud
+            ? "settingsPage.transcription.modes.titanium"
+            : "settingsPage.transcription.modes.selfHosted"
+        ),
       });
     }
     return t("notes.upload.transcribingProvider", { provider: cloudTranscriptionProvider });

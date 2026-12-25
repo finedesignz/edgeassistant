@@ -2486,7 +2486,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} クラウド",
-          "description": "{{brand}} クラウド文字起こしを使用中です。"
+          "description": "音声入力、ノート録音、音声アップロードで {{brand}} クラウドを使用するようになりました。"
         }
       },
       "gpuDevice": {
