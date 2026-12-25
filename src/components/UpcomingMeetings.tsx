@@ -31,6 +31,7 @@ import { createGrassRustle, type GrassRustle } from "../utils/grassRustle";
 import { formatTimeRange, parseEventDate } from "../utils/dateFormatting";
 import { useCalendarOAuthConfigured } from "../hooks/useCalendarOAuthConfigured";
 import { shouldShowCalendarConnectCard } from "../utils/connectorEligibility";
+import { getCachedPlatform } from "../utils/platform";
 
 interface UpcomingMeetingsProps {
   events: CalendarEvent[];
@@ -436,9 +437,11 @@ export default function UpcomingMeetings({
       )}
 
       {/* Calendar not connected */}
-      {!isLoading && !isConnected && shouldShowCalendarConnectCard(oauthConfigured) && (
-        <ConnectCalendarCard oauthConfigured={oauthConfigured} />
-      )}
+      {!isLoading &&
+        !isConnected &&
+        shouldShowCalendarConnectCard(oauthConfigured, getCachedPlatform()) && (
+          <ConnectCalendarCard oauthConfigured={oauthConfigured} />
+        )}
 
       {/* Connected, nothing scheduled */}
       {!isLoading &&

@@ -1,3 +1,4 @@
+const { BRAND_NAME } = require("../../config/forkConfig");
 const { resolveTarget } = require("./targetResolution");
 const { isContactEmailAddress } = require("./emailCompose");
 const { withoutHiddenCharacters } = require("./outgoingText");
@@ -32,8 +33,7 @@ const SLACK_ID = /^[CDGUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,}$/;
 // conversations.open takes at most 8 people besides the user.
 const MAX_GROUP_PEOPLE = 8;
 const GROUP_DM_SCOPE = "mpim:write";
-const GROUP_DMS_NOT_GRANTED =
-  "Slack hasn't let OpenWhispr open group DMs for this account (a workspace admin may need to approve it), so nothing was sent. Tell the user, and offer to post to a channel or to each person instead.";
+const GROUP_DMS_NOT_GRANTED = `Slack hasn't let ${BRAND_NAME} open group DMs for this account (a workspace admin may need to approve it), so nothing was sent. Tell the user, and offer to post to a channel or to each person instead.`;
 // What a channel name can hold: lowercase or caseless letters, digits, - and _.
 const CHANNEL_NAME = /^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{Nd}_-]+$/u;
 // A message in a link: p, then its ts without the dot.
@@ -135,7 +135,7 @@ function failureMessage(errorCode, label = "", fallback = "Slack didn't accept t
     case "ratelimited":
       return "Slack is busy. Try again shortly.";
     case "missing_scope":
-      return "OpenWhispr doesn't have permission to post there. Reconnect Slack in Settings.";
+      return `${BRAND_NAME} doesn't have permission to post there. Reconnect Slack in Settings.`;
     case "msg_too_long":
       return "The message is too long for Slack (12,000 characters at most, once formatted).";
     case "no_text":

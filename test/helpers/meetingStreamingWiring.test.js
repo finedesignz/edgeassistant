@@ -543,6 +543,7 @@ for (const when of ["before token lookup", "during token lookup", "during handsh
           Object.assign(new Error("key changed"), { code: "PROVIDER_CREDENTIAL_CHANGED" }),
         getMeetingConnectionKey: () => key,
         getMeetingStreamingClient: () => Client,
+        meetingPrepareCancelGeneration: 0,
         meetingConnectionOptions: null,
         meetingConnectionKey: null,
         BrowserWindow: { fromWebContents: () => ({}) },

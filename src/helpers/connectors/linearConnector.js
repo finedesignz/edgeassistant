@@ -2,6 +2,7 @@
 // issue and comment on one (approval actions). The model only prepares a
 // write; the card's Send commits exactly what the card shows, rebuilt and
 // re-checked here.
+const { BRAND_NAME } = require("../../config/forkConfig");
 const crypto = require("crypto");
 const { isTransportErrorCode } = require("./deliveryClassifier");
 const { connectorResultPage } = require("./oauthResultPage");
@@ -187,7 +188,7 @@ function failureMessage(errorCode) {
     case "credential_save_failed":
       return "Couldn't save the refreshed Linear login. Nothing was sent.";
     case "linear_unavailable":
-      return "Linear isn't available in this build of OpenWhispr right now.";
+      return `Linear isn't available in this build of ${BRAND_NAME} right now.`;
     case "network":
       return "Couldn't reach Linear. Nothing was sent.";
     case "rate_limited":

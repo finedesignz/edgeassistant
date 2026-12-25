@@ -2,6 +2,7 @@
 // create an issue and comment (approval cards), only in the repositories the
 // OpenWhispr GitHub App is installed on. The model only prepares; the card's
 // Send commits exactly what the card shows, re-checked here first.
+const { BRAND_NAME } = require("../../config/forkConfig");
 const { createGithubApi } = require("./githubApi");
 const { createGithubAuth } = require("./githubAuth");
 const { createGithubInstallations, REFETCH_AFTER_MS } = require("./githubInstallations");
@@ -255,7 +256,7 @@ function failureMessage(errorCode) {
     case "credential_save_failed":
       return "Couldn't save the refreshed GitHub login.";
     case "not_configured":
-      return "GitHub isn't available in this build of OpenWhispr.";
+      return `GitHub isn't available in this build of ${BRAND_NAME}.`;
     case "network":
       return "Couldn't reach GitHub.";
     default:

@@ -1,3 +1,4 @@
+import { ISSUES_ENABLED } from "../../config/forkRuntime";
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import githubMark from "../../assets/icons/github.svg";
@@ -160,34 +161,38 @@ export default function HelpSection(): ReactElement {
         </BillingBox>
       </BillingBlock>
 
-      <BillingBlock title={t("help.community.title")}>
-        <BillingBox>
-          <LinkRow
-            icon={
-              <img
-                src={githubMark}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                className="size-4 select-none icon-monochrome"
+      {(ISSUES_ENABLED || DISCORD_URL) && (
+        <BillingBlock title={t("help.community.title")}>
+          <BillingBox>
+            {ISSUES_ENABLED && (
+              <LinkRow
+                icon={
+                  <img
+                    src={githubMark}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="size-4 select-none icon-monochrome"
+                  />
+                }
+                title={t("help.community.github.title")}
+                description={t("help.community.github.description")}
+                action={t("help.community.github.action")}
+                url={githubIssueUrl(diagnostics)}
               />
-            }
-            title={t("help.community.github.title")}
-            description={t("help.community.github.description")}
-            action={t("help.community.github.action")}
-            url={githubIssueUrl(diagnostics)}
-          />
-          {DISCORD_URL && (
-            <LinkRow
-              icon={<DiscordIcon className="size-4" />}
-              title={t("help.community.discord.title")}
-              description={t("help.community.discord.description")}
-              action={t("help.community.discord.action")}
-              url={DISCORD_URL}
-            />
-          )}
-        </BillingBox>
-      </BillingBlock>
+            )}
+            {DISCORD_URL && (
+              <LinkRow
+                icon={<DiscordIcon className="size-4" />}
+                title={t("help.community.discord.title")}
+                description={t("help.community.discord.description")}
+                action={t("help.community.discord.action")}
+                url={DISCORD_URL}
+              />
+            )}
+          </BillingBox>
+        </BillingBlock>
+      )}
     </div>
   );
 }

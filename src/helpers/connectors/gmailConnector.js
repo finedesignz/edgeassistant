@@ -1,6 +1,7 @@
 // Gmail send connector (spec §5.1), the second approval connector. The
 // model only prepares; the card's Send commits exactly what the card shows,
 // rebuilt and re-checked here.
+const { BRAND_NAME } = require("../../config/forkConfig");
 const {
   isValidEmailAddress,
   bareEmailAddress,
@@ -70,7 +71,7 @@ function failureMessage(errorCode) {
     case "header_injection":
       return "A subject or address contained a line break.";
     case "gmail_unavailable":
-      return "Sending with Gmail isn't available in this build of OpenWhispr right now.";
+      return `Sending with Gmail isn't available in this build of ${BRAND_NAME} right now.`;
     case "credential_save_failed":
       return "Couldn't save the refreshed Gmail login.";
     case "network":

@@ -131,4 +131,8 @@ test("home connect card: hidden while unanswered and when no calendar OAuth clie
   assert.equal(shouldShowCalendarConnectCard({ google: false, microsoft: false }), false);
   assert.equal(shouldShowCalendarConnectCard({ google: true, microsoft: false }), true);
   assert.equal(shouldShowCalendarConnectCard({ google: false, microsoft: true }), true);
+  // Apple Calendar needs no client id, so a Mac always has one calendar to offer.
+  assert.equal(shouldShowCalendarConnectCard({ google: false, microsoft: false }, "darwin"), true);
+  assert.equal(shouldShowCalendarConnectCard({ google: false, microsoft: false }, "win32"), false);
+  assert.equal(shouldShowCalendarConnectCard(null, "darwin"), false);
 });

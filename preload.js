@@ -946,11 +946,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   titaniumAuthSignOut: () => ipcRenderer.invoke("titanium-auth-sign-out"),
   // License key for one of our own service URLs (null for any other host).
   getTitaniumServiceKey: (url) => ipcRenderer.invoke("titanium-service-key", url),
-  onTitaniumAuthChanged: (callback) => {
-    const listener = (_event, state) => callback(state);
-    ipcRenderer.on("titanium-auth-changed", listener);
-    return () => ipcRenderer.removeListener("titanium-auth-changed", listener);
-  },
+  onTitaniumAuthChanged: registerListener(
+    "titanium-auth-changed",
+    (callback) => (_event, state) => callback(state)
+  ),
   authGetToken: () => ipcRenderer.invoke("auth-get-token"),
   authGetTokenState: () => ipcRenderer.invoke("auth-get-token-state"),
   authSetToken: (token, expectedGeneration) =>
