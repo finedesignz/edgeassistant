@@ -1,5 +1,8 @@
 import { EnterpriseAudioSettings } from "./EnterpriseAudioSettings";
+import { cloudFeatureVisible } from "../../config/cloudFeatures";
+import { CLOUD_ENABLED } from "../../config/forkRuntime";
 import { useCallback } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { Cloud, Key, Cpu, Network, ShieldCheck } from "../icons";
 import {
@@ -49,9 +52,39 @@ export function UploadTranscriptionPanel() {
     setUploadRemoteTranscriptionUrl,
     uploadRemoteTranscriptionModel,
     setUploadRemoteTranscriptionModel,
-    selfHostedSttHeaders,
+    uploadSelfHostedSttHeaders,
     setSelfHostedSttHeaders,
-  } = useSettingsStore();
+  } = useSettingsStore(
+    useShallow((s) => ({
+      isSignedIn: s.isSignedIn,
+      uploadTranscriptionMode: s.uploadTranscriptionMode,
+      setUploadTranscriptionMode: s.setUploadTranscriptionMode,
+      setUploadUseLocalWhisper: s.setUploadUseLocalWhisper,
+      uploadWhisperModel: s.uploadWhisperModel,
+      setUploadWhisperModel: s.setUploadWhisperModel,
+      uploadLocalTranscriptionProvider: s.uploadLocalTranscriptionProvider,
+      setUploadLocalTranscriptionProvider: s.setUploadLocalTranscriptionProvider,
+      uploadParakeetModel: s.uploadParakeetModel,
+      setUploadParakeetModel: s.setUploadParakeetModel,
+      uploadCohereModel: s.uploadCohereModel,
+      setUploadCohereModel: s.setUploadCohereModel,
+      uploadCloudTranscriptionProvider: s.uploadCloudTranscriptionProvider,
+      setUploadCloudTranscriptionProvider: s.setUploadCloudTranscriptionProvider,
+      uploadCloudTranscriptionModel: s.uploadCloudTranscriptionModel,
+      setUploadCloudTranscriptionModel: s.setUploadCloudTranscriptionModel,
+      uploadCloudTranscriptionBaseUrl: s.uploadCloudTranscriptionBaseUrl,
+      setUploadCloudTranscriptionBaseUrl: s.setUploadCloudTranscriptionBaseUrl,
+      setUploadCloudTranscriptionMode: s.setUploadCloudTranscriptionMode,
+      setEnterpriseTranscriptionSetupMode: s.setEnterpriseTranscriptionSetupMode,
+      enterpriseTranscriptionSetupMode: s.enterpriseTranscriptionSetupMode,
+      uploadRemoteTranscriptionUrl: s.uploadRemoteTranscriptionUrl,
+      setUploadRemoteTranscriptionUrl: s.setUploadRemoteTranscriptionUrl,
+      uploadRemoteTranscriptionModel: s.uploadRemoteTranscriptionModel,
+      setUploadRemoteTranscriptionModel: s.setUploadRemoteTranscriptionModel,
+      uploadSelfHostedSttHeaders: s.selfHostedSttHeaders.upload,
+      setSelfHostedSttHeaders: s.setSelfHostedSttHeaders,
+    }))
+  );
   const managed = useManagedScopeResolution("transcription", enterpriseTranscriptionSetupMode);
   const managedActive = managed.kind === "managed";
   const managedAvailable = useManagedScopeResolution("transcription", "managed").kind === "managed";
@@ -63,14 +96,18 @@ export function UploadTranscriptionPanel() {
     isModeAllowed,
   } = usePolicyModeOptions<InferenceModeOption>(
     [
-      {
-        id: "openwhispr",
-        label: t("settingsPage.transcription.modes.openwhispr"),
-        description: t("settingsPage.transcription.modes.openwhisprDesc"),
-        icon: <Cloud className="w-4 h-4" />,
-        disabled: !isSignedIn,
-        signInRequired: !isSignedIn,
-      },
+      ...(CLOUD_ENABLED
+        ? [
+            {
+              id: "openwhispr" as const,
+              label: t("settingsPage.transcription.modes.openwhispr"),
+              description: t("settingsPage.transcription.modes.openwhisprDesc"),
+              icon: <Cloud className="w-4 h-4" />,
+              disabled: !isSignedIn,
+              signInRequired: !isSignedIn,
+            },
+          ]
+        : []),
       {
         id: "providers",
         label: t("settingsPage.transcription.modes.providers"),
@@ -173,13 +210,13 @@ export function UploadTranscriptionPanel() {
 
   return (
     <div className="space-y-3">
-      <EnterpriseAudioSettings />
+      {cloudFeatureVisible("enterpriseAudio", CLOUD_ENABLED) && <EnterpriseAudioSettings />}
       {managedActive && (
-        <div className="rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+        <div className="rounded-lg border border-brand-solid/20 bg-brand-solid/[0.03] p-3">
           <p className="text-sm font-medium">
             {t("settingsPage.aiModels.managedEnterprise.title")}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-secondary">
             {enterpriseProviderName(managed.provider)} · {managed.model}
           </p>
           {!managedRequired && (
@@ -196,7 +233,7 @@ export function UploadTranscriptionPanel() {
         </div>
       )}
       {managed.kind === "error" ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red">
           {managed.messageKey ? t(managed.messageKey) : managed.message}
         </p>
       ) : (
@@ -224,7 +261,7 @@ export function UploadTranscriptionPanel() {
           onUrlChange={setUploadRemoteTranscriptionUrl}
           model={uploadRemoteTranscriptionModel}
           onModelChange={setUploadRemoteTranscriptionModel}
-          headers={selfHostedSttHeaders.upload}
+          headers={uploadSelfHostedSttHeaders}
           onHeadersChange={(rows) => setSelfHostedSttHeaders("upload", rows)}
         />
       )}

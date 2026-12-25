@@ -1,4 +1,5 @@
 const { net } = require("electron");
+const { BRAND_NAME } = require("../config/forkConfig");
 const debugLogger = require("./debugLogger");
 const MicrosoftCalendarOAuth = require("./microsoftCalendarOAuth");
 const CalendarSyncScope = require("./calendarSyncScope");
@@ -145,7 +146,7 @@ class MicrosoftCalendarManager {
     // Saved for the account that started the connect; it must still be the
     // signed-in one.
     if (!this.databaseManager.getMicrosoftTokensByEmail(result.email)) {
-      throw new Error("The OpenWhispr account changed before the calendar connected");
+      throw new Error(`The ${BRAND_NAME} account changed before the calendar connected`);
     }
     scope.retire(result.email);
     const syncSignal = scope.forLogin(result.email);

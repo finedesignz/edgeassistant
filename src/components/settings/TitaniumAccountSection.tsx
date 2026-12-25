@@ -23,15 +23,15 @@ export default function TitaniumAccountSection() {
   return (
     <div>
       <div className="mb-5">
-        <h3 className="text-base font-normal! tracking-normal! text-foreground">
+        <h3 className="text-base font-normal! tracking-normal! text-primary">
           {t("titaniumAccount.title")}
         </h3>
-        <p className="mt-1 text-[13px] text-muted-foreground">{t("titaniumAccount.description")}</p>
+        <p className="mt-1 text-[13px] text-secondary">{t("titaniumAccount.description")}</p>
       </div>
 
       {error && (
         <InfoBox variant="warning" className="mb-6 p-3">
-          <p className="text-[13px] text-foreground">{error}</p>
+          <p className="text-[13px] text-primary">{error}</p>
         </InfoBox>
       )}
 
@@ -58,7 +58,7 @@ export default function TitaniumAccountSection() {
               >
                 <span
                   className={
-                    auth.licensed ? "text-[13px] text-success" : "text-[13px] text-muted-foreground"
+                    auth.licensed ? "text-[13px] text-green-solid" : "text-[13px] text-secondary"
                   }
                 >
                   {auth.licensed

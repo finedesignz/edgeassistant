@@ -1,4 +1,5 @@
 const { net } = require("electron");
+const { BRAND_NAME } = require("../config/forkConfig");
 const { runOAuthLoopbackFlow, OAuthFlowError } = require("./oauthLoopbackFlow");
 const { calendarResultPage, defaultI18n } = require("./calendarOAuthResultPage");
 const { isClientIdConfigured, assertClientIdConfigured } = require("./calendarOAuthConfig");
@@ -81,7 +82,7 @@ class GoogleCalendarOAuth {
         if ((this.databaseManager.activeAccountId ?? null) !== accountId) {
           throw new OAuthFlowError(
             "account_changed",
-            "The OpenWhispr account changed before the calendar connected"
+            `The ${BRAND_NAME} account changed before the calendar connected`
           );
         }
         this.databaseManager.saveGoogleTokens({

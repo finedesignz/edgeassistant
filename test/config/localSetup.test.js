@@ -468,18 +468,18 @@ test("an allow-list with nothing this computer can run leaves dictation unavaila
 });
 
 test("the Local card's minimum is dictation alone, since the rest trims to fit", async () => {
-  const { localSetupMinimumSpaceGb, localSetupRequiredBytes, enabledDownloads } = await load();
-  const factors = { parakeet: 2.5, whisper: 1, llm: 1, llamaVulkan: 2 };
+  const { localSetupMinimumSpaceGb, enabledDownloads } = await load();
   const p = await plan(mac({}));
   const dictation = enabledDownloads(p, { cleanup: false, assistant: false })[0].items;
-  const gb = localSetupMinimumSpaceGb(p, factors);
-  assert.equal(gb, Math.ceil(localSetupRequiredBytes(dictation, factors) / 1e9));
-  assert.equal(gb, 2, "about 1.6 GB for Parakeet Unified EN, not the 7 GB of every row");
+  const installedBytes = dictation.reduce((sum, item) => sum + item.bytes, 0);
+  const gb = localSetupMinimumSpaceGb(p);
+  assert.equal(gb, Math.max(1, Math.ceil(installedBytes / 1e9)));
+  assert.equal(gb, 1, "about 0.5–0.6 GB on disk for English dictation, rounded up to 1 GB");
   // A PC's pack rides on a text row, so it doesn't count either.
-  assert.equal(localSetupMinimumSpaceGb(await plan(pc({ nvidia: rtx })), factors), 2);
+  assert.equal(localSetupMinimumSpaceGb(await plan(pc({ nvidia: rtx }))), 1);
   // No dictation to download (the organization's models can't run here): no figure, not 0 GB.
   const blocked = await plan(mac({}), { policy: managed({ speechModels: [] }) });
-  assert.equal(localSetupMinimumSpaceGb(blocked, factors), undefined);
+  assert.equal(localSetupMinimumSpaceGb(blocked), undefined);
 });
 
 test("Cloud is only recommendable where the policy allows an off-device service", async () => {
@@ -489,6 +489,17 @@ test("Cloud is only recommendable where the policy allows an off-device service"
     (await plan(mac({}), { policy: managed({ llmModes: ["local"] }) })).cloudAllowed,
     false
   );
+});
+
+test("a build without the hosted cloud never recommends it", async () => {
+  assert.equal((await plan(mac({}), { cloudEnabled: false })).cloudAllowed, false);
+  // Where the organization runs the text models does not depend on the hosted cloud.
+  const organization = await plan(mac({}), {
+    cloudEnabled: false,
+    policy: managed({ llmModes: ["openwhispr"] }),
+  });
+  assert.equal(organization.cloudAllowed, false);
+  assert.equal(organization.organizationRunsText, true);
 });
 
 test("a policy that keeps AI models off the device says chat and notes run where it chose", async () => {

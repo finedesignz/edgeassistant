@@ -15,6 +15,7 @@ import {
   isModeAllowedByPolicy,
 } from "../stores/policyRules";
 import type { PolicyDecisionSnapshot } from "../stores/policyRules";
+import { CLOUD_ENABLED } from "./forkRuntime";
 import { getASRModelOrganization } from "../helpers/localASROrganization";
 import { formatBytes, spaceSizeUnit } from "../utils/formatBytes";
 import modelRegistryData from "../models/modelRegistryData.json" with { type: "json" };
@@ -189,7 +190,7 @@ function languageTag(code: string): string {
   return /^(tw|hk|mo|hant)$/i.test(region) ? "zh-Hant" : "zh-Hans";
 }
 
-function normalizeLanguageTags(codes: string[]): string[] {
+export function normalizeLanguageTags(codes: string[]): string[] {
   const out: string[] = [];
   for (const code of codes) {
     if (typeof code !== "string" || !code || baseCode(code) === "auto") continue;
@@ -390,8 +391,9 @@ export function buildLocalSetupPlan(input: {
   spokenLanguages: string[]; // settings.spokenLanguages; [] for guests
   policy: PolicyDecisionSnapshot;
   requiredSpeechModelId?: string; // first org-required speech model, if any
+  cloudEnabled?: boolean; // false in a build without the hosted cloud
 }): LocalSetupPlan {
-  const { profile, policy, requiredSpeechModelId } = input;
+  const { profile, policy, requiredSpeechModelId, cloudEnabled = CLOUD_ENABLED } = input;
   const machineType = classifyMachine(profile);
   const machine = table.machines[machineType];
   const spoken = normalizeLanguages(input.spokenLanguages ?? []);
@@ -436,10 +438,10 @@ export function buildLocalSetupPlan(input: {
       ? { kind: "llamaVulkan", id: "llama-vulkan", bytes: packBytes }
       : null;
 
-  const cloudAllowed = TEXT_MODES_OFF_DEVICE.some((mode) =>
+  const offDeviceTextAllowed = TEXT_MODES_OFF_DEVICE.some((mode) =>
     isModeAllowedByPolicy(policy, "llm", mode)
   );
-  const organizationRunsText = !localTextAllowed && cloudAllowed;
+  const organizationRunsText = !localTextAllowed && offDeviceTextAllowed;
 
   return {
     machineType,
@@ -455,7 +457,8 @@ export function buildLocalSetupPlan(input: {
     graphicsPack,
     startingSwitches: { cleanup: machine.cleanup.startsOn !== false, assistant: true },
     organizationRunsText,
-    cloudAllowed,
+    // The card only offers Cloud where there is one to switch to.
+    cloudAllowed: cloudEnabled && offDeviceTextAllowed,
   };
 }
 
@@ -504,20 +507,18 @@ export function localSetupRequiredBytes(
 const TRIM_ORDER: Array<keyof LocalSetupSwitches> = ["assistant", "cleanup"];
 
 /**
- * The least free space Local can start with, in whole GB: dictation alone, since
- * the step turns the optional rows off to fit and Proceed only waits for dictation.
+ * The least disk space Local needs for dictation alone, in whole GB (at least 1 GB),
+ * since optional rows turn off to fit and Proceed only waits for dictation.
  * Undefined when dictation won't download here, so the card keeps its default
  * rather than claiming nothing is needed.
  */
-export function localSetupMinimumSpaceGb(
-  plan: LocalSetupPlan,
-  factors: LocalSetupFactors
-): number | undefined {
+export function localSetupMinimumSpaceGb(plan: LocalSetupPlan): number | undefined {
   const items = enabledDownloads(plan, { cleanup: false, assistant: false }).flatMap(
     (row) => row.items
   );
   if (items.length === 0) return undefined;
-  return Math.ceil(localSetupRequiredBytes(items, factors) / 1e9);
+  const installedBytes = items.reduce((sum, item) => sum + item.bytes, 0);
+  return Math.max(1, Math.ceil(installedBytes / 1e9));
 }
 
 /**

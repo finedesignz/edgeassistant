@@ -22,11 +22,11 @@ export default function TitaniumEnginePanel() {
           {state === "signedOut" && (
             <>
               <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-secondary">
                   {t("transcription.titaniumSignIn.message")}
                 </p>
                 {errorKey && (
-                  <p role="alert" className="text-xs text-destructive">
+                  <p role="alert" className="text-xs text-red-solid">
                     {t(errorKey)}
                   </p>
                 )}
@@ -40,7 +40,7 @@ export default function TitaniumEnginePanel() {
           )}
           {state === "noLicense" && (
             <>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-secondary">
                 {t("transcription.titaniumNoLicense.message")}
               </p>
               <Button type="button" size="sm" onClick={() => void auth.refresh()}>
@@ -50,11 +50,11 @@ export default function TitaniumEnginePanel() {
           )}
           {state === "licensed" && (
             <div>
-              <p className="text-xs font-medium text-foreground">
+              <p className="text-xs font-medium text-primary">
                 {t("settingsPage.transcription.titaniumEngine.connected")}
               </p>
               {expiry && !Number.isNaN(expiry.getTime()) && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-secondary">
                   {t("settingsPage.transcription.titaniumEngine.expires", {
                     date: expiry.toLocaleDateString(i18n.language),
                   })}

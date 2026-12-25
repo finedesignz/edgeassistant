@@ -68,7 +68,22 @@ function watchTitaniumAccount(session, onChanged) {
   return () => session.off?.("changed", listener);
 }
 
+/**
+ * The local notes as the Salesforce note reader sees them. A fork build has no cloud
+ * account, so the notes database stays unscoped (activeAccountId null) and its notes
+ * belong to whichever Titanium account is signed in on this device.
+ */
+function titaniumNoteDatabase(database, getAccountId) {
+  return {
+    get activeAccountId() {
+      return database.activeAccountId ?? getAccountId();
+    },
+    getNote: (noteId) => database.getNote(noteId),
+  };
+}
+
 module.exports = {
+  titaniumNoteDatabase,
   titaniumConnectorPolicyState,
   titaniumAccountScope,
   titaniumAccountChanged,
