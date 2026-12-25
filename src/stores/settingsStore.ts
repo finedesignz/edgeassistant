@@ -110,6 +110,7 @@ import {
 } from "../utils/dictionaryPromptCap";
 import type { EnterpriseSetupMode } from "../types/enterpriseIdentity";
 import { getManagedScopeResolution } from "./enterpriseIdentityStore";
+import { LLM_CLI_PROVIDERS } from "../helpers/llmCliProviders.js";
 
 let _ReasoningService: typeof import("../services/ReasoningService").default | null = null;
 
@@ -129,6 +130,8 @@ export const LLM_POLICY_PROVIDER_IDS = [
   ...modelRegistryData.cloudProviders.map((provider) => provider.id),
   "openrouter",
   "custom",
+  // Fork: subscription CLI seats. Last, so a blocked provider never falls back to one first.
+  ...LLM_CLI_PROVIDERS.map((provider) => provider.id),
 ] as const;
 
 // Azure and Vertex remain intentionally unavailable in the desktop picker.

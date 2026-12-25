@@ -493,3 +493,22 @@ test("a blank local AI model under a managed policy stays blank", async (t) => {
   assert.equal(selectResolvedLLMConfig(managed, "dictationCleanup").model, "");
   assert.ok(managed.policyBlockedLocalScopes.includes("dictationCleanup"));
 });
+
+test("a device policy that says nothing about models keeps a subscription CLI choice", async (t) => {
+  const { useSettingsStore, selectPolicyEffectiveSettings } = await loadStores(t, "cli-seat");
+  const { normalizeDeviceValues } = require("../../src/helpers/managedDevicePolicy");
+  const { policy } = normalizeDeviceValues({ DisableMeetingRecording: true });
+  const raw = {
+    ...useSettingsStore.getState(),
+    chatAgentMode: "providers",
+    chatAgentProvider: "cli-codex",
+    chatAgentModel: "default",
+  };
+  const effective = selectPolicyEffectiveSettings(raw, {
+    status: "managed",
+    appVersion: "99.0.0",
+    policy,
+  });
+  assert.equal(effective.chatAgentProvider, "cli-codex");
+  assert.equal(effective.chatAgentModel, "default");
+});

@@ -33,7 +33,7 @@ import { getUsageState } from "../../lib/usageStore";
 import { readIsSubscribed } from "../../lib/subscriptionFlag";
 import { connectorEligibilityFor } from "../../utils/connectorEligibility";
 import { CLOUD_ENABLED, BRAND_NAME } from "../../config/forkRuntime";
-import { getTitaniumAuthState } from "../../hooks/useTitaniumAuth";
+import { getTitaniumAuthState, loadTitaniumAuthState } from "../../hooks/useTitaniumAuth";
 import { gmailSendStatus, resolveEmailDraftTarget } from "../../utils/emailDraftTarget";
 import {
   ensureConnectorStatus,
@@ -731,7 +731,9 @@ export function createChatTurnEngine(
       const calendarConnected = selectCalendarConnected(settings);
       const webSearchEnabled = isWebSearchAllowed(policy);
       // The fork's web search is keyed to the Titanium license, not the cloud session.
-      const titaniumAuth = getTitaniumAuthState();
+      // The assistant window mounts nothing that reads it, so its first send has to wait.
+      const titaniumAuth = CLOUD_ENABLED ? getTitaniumAuthState() : await loadTitaniumAuthState();
+      if (cancelled()) return;
       const webSearchSignedIn = CLOUD_ENABLED
         ? settings.isSignedIn
         : titaniumAuth.signedIn && titaniumAuth.licensed;

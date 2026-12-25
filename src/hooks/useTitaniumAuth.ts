@@ -61,6 +61,19 @@ export function getTitaniumAuthState(): TitaniumAuthSnapshot {
   return current;
 }
 
+/** The state once the main process has answered, for work that can run before any hook mounts. */
+export function loadTitaniumAuthState(): Promise<TitaniumAuthSnapshot> {
+  start();
+  if (current.loaded) return Promise.resolve(current);
+  return new Promise((resolve) => {
+    const settle = () => {
+      listeners.delete(settle);
+      resolve(current);
+    };
+    listeners.add(settle);
+  });
+}
+
 export function useTitaniumAuth() {
   const state = useSyncExternalStore(subscribe, getTitaniumAuthState, () => INITIAL);
   const signIn = useCallback(async () => {
