@@ -289,6 +289,44 @@ test("selecting EdgeAssistant cloud through the real store resolves the route to
   assert.ok(resolveTranscriptionRoute({ settings: after }).endpoint.startsWith(stt.baseUrl));
 });
 
+test("selecting EdgeAssistant cloud moves note recording to it from any earlier provider", async (t) => {
+  const { storage } = installBrowserGlobals(t);
+  const vite = await createRendererServer(t, { cachePrefix: "openwhispr-titanium-meeting-test-" });
+  const { titaniumEngineSettings } = await load();
+  const { DEFAULT_STT: stt } = require("../../src/config/fork.config.json");
+  const earlier = {
+    local: { meetingTranscriptionMode: "local", meetingUseLocalWhisper: "true" },
+    openai: {
+      meetingTranscriptionMode: "providers",
+      meetingCloudTranscriptionMode: "byok",
+      meetingCloudTranscriptionProvider: "openai",
+      meetingCloudTranscriptionBaseUrl: "https://api.openai.com/v1",
+    },
+    "another server": {
+      meetingTranscriptionMode: "self-hosted",
+      meetingRemoteTranscriptionUrl: "https://old.example.com/v1",
+    },
+  };
+  for (const [name, seed] of Object.entries(earlier)) {
+    await t.test(`from ${name}`, async () => {
+      storage.clear();
+      for (const [key, value] of Object.entries(seed)) storage.setItem(key, value);
+      storage.setItem("meetingFollowsTranscription", "false");
+      vite.moduleGraph.invalidateAll();
+      const { useSettingsStore, selectResolvedMeetingTranscription } = await vite.ssrLoadModule(
+        "/stores/settingsStore.ts"
+      );
+      useSettingsStore.getState().setCloudTranscriptionForAllScopes(titaniumEngineSettings(stt));
+      const meeting = selectResolvedMeetingTranscription(useSettingsStore.getState());
+      assert.equal(meeting.transcriptionMode, "self-hosted");
+      assert.equal(meeting.useLocalWhisper, false);
+      assert.equal(meeting.cloudTranscriptionProvider, "custom");
+      assert.equal(meeting.cloudTranscriptionBaseUrl, stt.baseUrl);
+      assert.equal(meeting.remoteTranscriptionUrl, "");
+    });
+  }
+});
+
 test("every specific sign-in error has a message, anything else reads as generic", async () => {
   const { titaniumErrorKey } = await load();
   const { errors } = require("../../src/locales/en/translation.json").titaniumAccount;

@@ -29,7 +29,8 @@ import { normalizeToneStyles, type ToneStyles } from "../config/toneStyle";
 import { PROMPT_KIND_LIST, type PromptKind } from "../config/prompts/registry";
 import { sweepRetiredPromptOverrides } from "../config/retiredPrompts";
 import { FORK_DEFAULTS } from "../config/forkDefaults";
-import { BRAND_NAME, CLOUD_ENABLED } from "../config/forkRuntime";
+import { BRAND_NAME, CLOUD_ENABLED, DEFAULT_STT, TITANIUM } from "../config/forkRuntime";
+import { isTitaniumServiceUrl } from "../helpers/titanium/titaniumHosts";
 import { migrateSavedSttUrls } from "../config/forkSttMigration";
 import {
   sweepRetiredCloudModelSelections,
@@ -3170,6 +3171,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       cloudTranscriptionMode,
       cloudTranscriptionProvider,
       cloudTranscriptionModel,
+      cloudTranscriptionBaseUrl,
       remoteTranscriptionUrl,
       remoteTranscriptionModel,
     } = useSettingsStore.getState();
@@ -3183,6 +3185,12 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     );
     s.setTranscriptionMode(mode);
     const hasSelfHostedServer = mode === "self-hosted" && Boolean(remoteTranscriptionUrl.trim());
+    // Our own service sits in the custom base URL, not the self-hosted server URL, and
+    // it can stream meetings, so Note Recording follows the pick.
+    const usesTitaniumService =
+      mode === "self-hosted" &&
+      !hasSelfHostedServer &&
+      isTitaniumServiceUrl(cloudTranscriptionBaseUrl, { DEFAULT_STT, TITANIUM });
     const uploadModel =
       mode === "providers" &&
       !transcriptionModelBelongsToProvider(
@@ -3194,7 +3202,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         : cloudTranscriptionModel;
     const applyToMeeting =
       mode === "self-hosted"
-        ? hasSelfHostedServer
+        ? hasSelfHostedServer || usesTitaniumService
         : mode !== "providers" || canInheritDictationProviderForMeeting(cloudTranscriptionProvider);
     if (applyToMeeting) {
       s.setMeetingTranscriptionMode(mode);
@@ -3206,6 +3214,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       if (hasSelfHostedServer) {
         s.setMeetingRemoteTranscriptionUrl(remoteTranscriptionUrl);
         s.setMeetingRemoteTranscriptionModel(remoteTranscriptionModel);
+      }
+      if (usesTitaniumService) {
+        // An address saved for an earlier provider would outrank the dictation one.
+        s.setMeetingCloudTranscriptionBaseUrl(cloudTranscriptionBaseUrl);
+        s.setMeetingRemoteTranscriptionUrl("");
       }
     } else {
       // Onboarding can change the mode and model even when the provider stays the same.

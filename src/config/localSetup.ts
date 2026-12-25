@@ -15,6 +15,7 @@ import {
   isModeAllowedByPolicy,
 } from "../stores/policyRules";
 import type { PolicyDecisionSnapshot } from "../stores/policyRules";
+import { CLOUD_ENABLED } from "./forkRuntime";
 import { getASRModelOrganization } from "../helpers/localASROrganization";
 import { formatBytes, spaceSizeUnit } from "../utils/formatBytes";
 import modelRegistryData from "../models/modelRegistryData.json" with { type: "json" };
@@ -390,8 +391,9 @@ export function buildLocalSetupPlan(input: {
   spokenLanguages: string[]; // settings.spokenLanguages; [] for guests
   policy: PolicyDecisionSnapshot;
   requiredSpeechModelId?: string; // first org-required speech model, if any
+  cloudEnabled?: boolean; // false in a build without the hosted cloud
 }): LocalSetupPlan {
-  const { profile, policy, requiredSpeechModelId } = input;
+  const { profile, policy, requiredSpeechModelId, cloudEnabled = CLOUD_ENABLED } = input;
   const machineType = classifyMachine(profile);
   const machine = table.machines[machineType];
   const spoken = normalizeLanguages(input.spokenLanguages ?? []);
@@ -436,10 +438,10 @@ export function buildLocalSetupPlan(input: {
       ? { kind: "llamaVulkan", id: "llama-vulkan", bytes: packBytes }
       : null;
 
-  const cloudAllowed = TEXT_MODES_OFF_DEVICE.some((mode) =>
+  const offDeviceTextAllowed = TEXT_MODES_OFF_DEVICE.some((mode) =>
     isModeAllowedByPolicy(policy, "llm", mode)
   );
-  const organizationRunsText = !localTextAllowed && cloudAllowed;
+  const organizationRunsText = !localTextAllowed && offDeviceTextAllowed;
 
   return {
     machineType,
@@ -455,7 +457,8 @@ export function buildLocalSetupPlan(input: {
     graphicsPack,
     startingSwitches: { cleanup: machine.cleanup.startsOn !== false, assistant: true },
     organizationRunsText,
-    cloudAllowed,
+    // The card only offers Cloud where there is one to switch to.
+    cloudAllowed: cloudEnabled && offDeviceTextAllowed,
   };
 }
 
