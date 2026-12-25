@@ -90,6 +90,7 @@ interface CalendarAccountRowsProps {
   primaryOnly: boolean;
   onPrimaryOnlyChange: (value: boolean) => void;
   isConnecting: boolean;
+  configured: boolean;
   isAddingAnother?: boolean;
   reconnectingEmail?: string | null;
   onConnect: () => void;
@@ -105,6 +106,7 @@ function CalendarAccountRows({
   primaryOnly,
   onPrimaryOnlyChange,
   isConnecting,
+  configured,
   isAddingAnother,
   reconnectingEmail,
   onConnect,
@@ -157,7 +159,7 @@ function CalendarAccountRows({
                 <Button
                   size="sm"
                   onClick={() => onReconnect?.(account.email)}
-                  disabled={isConnecting || isDisconnectingThis}
+                  disabled={!configured || isConnecting || isDisconnectingThis}
                   aria-label={`${t(`${i18nKey}.reconnect`)} ${account.email}`}
                   className="shrink-0"
                 >
@@ -205,7 +207,7 @@ function CalendarAccountRows({
       <SettingsPanelRow>
         <button
           onClick={onConnect}
-          disabled={isConnecting}
+          disabled={!configured || isConnecting}
           className="flex items-center gap-2 ps-12 text-xs text-brand-solid hover:text-brand-solid/80 transition-colors disabled:opacity-50"
         >
           {showAddSpinner ? (
@@ -465,6 +467,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
           primaryOnly={gcalPrimaryOnly}
           onPrimaryOnlyChange={setGcalPrimaryOnly}
           isConnecting={isConnecting}
+          configured={isCalendarOAuthConfigured(oauthConfigured, "google")}
           onConnect={handleConnect}
         />
 
@@ -487,6 +490,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
           primaryOnly={mcalPrimaryOnly}
           onPrimaryOnlyChange={setMcalPrimaryOnly}
           isConnecting={isMsConnecting}
+          configured={isCalendarOAuthConfigured(oauthConfigured, "microsoft")}
           isAddingAnother={msConnectingTarget?.kind === "add"}
           reconnectingEmail={
             msConnectingTarget?.kind === "reconnect" ? msConnectingTarget.email : null

@@ -29,6 +29,8 @@ const USER_DATA_ENTRIES = [
   "auth-token.bin",
   // Fork: the Titanium sign-in and the subscription CLI choices.
   "titanium-session.bin",
+  "titanium-session.bin.tmp",
+  ".migrated-from.json",
   "llm-cli-prefs.json",
   "account-scope-binding.json",
   "affiliate-candidate.json",
@@ -235,6 +237,18 @@ async function removeTempFiles(directory, remove, errors, { shared = false } = {
   }
 }
 
+// Fork: a failed migration leaves copies of the profile beside it (legacyUserDataMigration.js).
+async function migrationLeftovers(userDataPath) {
+  const base = path.basename(userDataPath);
+  const names = await fs.promises.readdir(path.dirname(userDataPath));
+  return names.filter(
+    (name) =>
+      name.startsWith(`${base}.unmigrated-`) ||
+      name === `${base}.migrating` ||
+      name === `${base}.migration-pending`
+  );
+}
+
 async function removeLocalData({
   includeModels,
   roots = defaultRoots({ includeModels }),
@@ -319,7 +333,15 @@ async function removeLocalData({
   const cacheRootEntries =
     includeModels && !samePath(roots.cacheRoot, roots.homeCache) ? MODEL_CACHE_ROOT_ENTRIES : [];
 
+  let leftovers = [];
+  try {
+    leftovers = await migrationLeftovers(roots.userData);
+  } catch (error) {
+    if (error.code !== "ENOENT") errors.push(`migration copies: ${error.message}`);
+  }
+
   await Promise.all([
+    ...leftovers.map((name) => remove(name, path.join(path.dirname(roots.userData), name))),
     ...userDataEntries.map((name) => remove(name, path.join(roots.userData, name))),
     ...homeCacheEntries.map((name) => remove(name, path.join(roots.homeCache, name))),
     ...cacheRootEntries.map((name) =>

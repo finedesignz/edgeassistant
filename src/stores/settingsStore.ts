@@ -2351,7 +2351,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   keepTranscriptionInClipboard: readBoolean("keepTranscriptionInClipboard", false),
   noteFilesEnabled: readBoolean("noteFilesEnabled", false),
   noteFilesPath: readString("noteFilesPath", ""),
-  isSignedIn: readBoolean("isSignedIn", false),
+  // Fork: a profile copied from OpenWhispr keeps this flag, but without the hosted cloud nobody is signed in.
+  isSignedIn: CLOUD_ENABLED && readBoolean("isSignedIn", false),
 
   transcriptionMode: (() => {
     const v = FORK_DEFAULTS.coerceInferenceMode(

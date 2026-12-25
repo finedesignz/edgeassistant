@@ -114,6 +114,26 @@ test("CalendarsPane shows reconnect only for refused Microsoft accounts and hide
   assert.equal(reconnectButtons().length, 1);
 });
 
+test("a provider without a client id in the build offers no Reconnect or Add another", async (t) => {
+  const { container, emitMcalChanged } = await mountCalendarsPane(t, {
+    electronAPI: {
+      calendarGetOAuthConfigured: async () => ({ google: true, microsoft: false }),
+    },
+  });
+  await emitMcalChanged([{ email: "expired@corp.test", needsReconnect: true }]);
+  const buttons = findAll(
+    container,
+    (el) =>
+      el.tagName === "BUTTON" &&
+      ((el.getAttribute("aria-label") || "").startsWith("Reconnect ") ||
+        el.textContent.startsWith("Add another"))
+  );
+  assert.equal(buttons.length, 2);
+  for (const button of buttons) {
+    assert.equal(button.getAttribute("disabled") !== null, true, button.textContent);
+  }
+});
+
 test("clicking Reconnect bypasses System Audio gate, passes loginHint, supports cancel, and preserves account order", async (t) => {
   const oauthCalls = [];
   const cancelledIds = [];

@@ -14,7 +14,7 @@ import i18n from "../i18n";
 import ReasoningService from "../services/ReasoningService";
 import logger from "../utils/logger";
 import { BRAND_NAME, DEFAULT_STT, TITANIUM } from "../config/forkRuntime";
-import { isTitaniumServiceUrl } from "./titanium/titaniumHosts";
+import { isTitaniumServiceUrl, previewsThroughTitanium } from "./titanium/titaniumHosts";
 import { selectionEditFailureKey } from "../utils/selectionEditFailure";
 import {
   assertValidCleanupOutput,
@@ -2291,18 +2291,14 @@ class AudioManager {
         whisperModel,
         parakeetModel,
         cohereModel,
-        cloudTranscriptionProvider,
         cloudTranscriptionBaseUrl,
       } = getSettings();
       const isNvidia = localTranscriptionProvider === "nvidia";
       // Dictation routed Custom -> our own stt-api host previews over its WebSocket
       // (the committed transcript still comes from the batch POST).
       const sttApiPreview =
-        !useLocalWhisper &&
-        showTranscriptionPreview &&
         shouldDisplayDictationPreview(showTranscriptionPreview, this.voiceAgentRequested) &&
-        cloudTranscriptionProvider === "custom" &&
-        isTitaniumServiceUrl(cloudTranscriptionBaseUrl, { DEFAULT_STT, TITANIUM });
+        previewsThroughTitanium(getSettings(), { DEFAULT_STT, TITANIUM });
       // Online models stream+commit during capture, so PCM runs even with preview off.
       const streamingCommit = useLocalWhisper && isNvidia && isOnlineParakeetModel(parakeetModel);
       this._streamingCommitActive = false;

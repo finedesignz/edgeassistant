@@ -1236,3 +1236,27 @@ test("the local-history policy is resolved only once the fetch has settled", asy
   assert.equal(isLocalHistoryPolicyResolved(snapshot("loading")), false);
   assert.equal(isLocalHistoryPolicyResolved(snapshot("error")), false);
 });
+
+test("domain-only sharing permits only private recovery and domain visibility", async () => {
+  const { isShareActionAllowed, isShareVisibilityAllowed } = await load();
+  const snapshot = {
+    status: "managed",
+    policy: {
+      ...policy,
+      sharing: { externalLinkSharing: "domain_only" },
+    },
+    appVersion: "1.8.1",
+  };
+
+  assert.equal(isShareVisibilityAllowed(snapshot, "private"), true);
+  assert.equal(isShareVisibilityAllowed(snapshot, "domain"), true);
+  assert.equal(isShareVisibilityAllowed(snapshot, "invited"), false);
+  assert.equal(isShareVisibilityAllowed(snapshot, "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "rotate-link", "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "invite", "private"), false);
+  // A domain share's link stays copyable — it is scoped to the allowed domain.
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "domain"), true);
+  assert.equal(isShareActionAllowed(snapshot, "rotate-link", "domain"), true);
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "invited"), false);
+});

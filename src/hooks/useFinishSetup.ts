@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAuth } from "./useAuth";
+import { useCalendarOAuthConfigured } from "./useCalendarOAuthConfigured";
 import { useHotkeyModeInfo, type HotkeyModeInfo } from "./useHotkeyModeInfo";
 import { usePolicySnapshot } from "./usePolicy";
 import { useScreenRecordingPermission } from "./useScreenRecordingPermission";
@@ -197,6 +198,10 @@ export function useFinishSetup(options: UseFinishSetupOptions = {}): UseFinishSe
     [policy, managedAgent, localOnly]
   );
 
+  const calendarOAuth = useCalendarOAuthConfigured();
+  const calendarOAuthAvailable =
+    calendarOAuth === null || calendarOAuth.google || calendarOAuth.microsoft;
+
   const visibleSteps = useMemo(
     () =>
       getVisibleFinishSetupSteps({
@@ -206,6 +211,7 @@ export function useFinishSetup(options: UseFinishSetupOptions = {}): UseFinishSe
         screenContextVisionPossible,
         isMac,
         localOnly,
+        calendarOAuthAvailable,
       }),
     [
       agentAllowed,
@@ -213,6 +219,7 @@ export function useFinishSetup(options: UseFinishSetupOptions = {}): UseFinishSe
       screenPermission.supported,
       screenContextVisionPossible,
       localOnly,
+      calendarOAuthAvailable,
     ]
   );
 

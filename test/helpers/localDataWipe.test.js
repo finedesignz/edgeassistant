@@ -210,6 +210,21 @@ test("removes every store and keeps the audit log, wipe record, and models by de
   );
 });
 
+test("removes the profile copies a failed migration left beside the data folder", async () => {
+  seedDevice();
+  const aside = ["userData.unmigrated-1", "userData.migrating"];
+  for (const name of aside) seed(path.join(root, name, "transcriptions.db"), "db");
+  seed(path.join(root, "userData.migration-pending"), "");
+  seed(path.join(root, "userData-other", "keep.txt"), "keep");
+
+  assert.deepEqual(await removeLocalData({ includeModels: false, roots }), NOTHING_LEFT);
+
+  for (const name of [...aside, "userData.migration-pending"]) {
+    assert.equal(exists(root, name), false, name);
+  }
+  assert.equal(exists(root, "userData-other", "keep.txt"), true);
+});
+
 test("preserves audit files when AuditLogPath sits inside a wiped folder", async () => {
   const logsDir = path.join(roots.userData, "logs");
   seed(path.join(logsDir, "app.log"), "debug");
@@ -940,6 +955,13 @@ test("MDM scripts keep the exact same entry lists as localDataWipe.js", () => {
     assert.deepEqual(ps1List(ps1Name), expected, ps1Name);
   }
   assert.deepEqual(ps1List("modelCacheRoot"), MODEL_CACHE_ROOT_ENTRIES, "modelCacheRoot");
+
+  // Fork: the scripts must clean this app's own profile, not upstream's.
+  const { USER_DATA_DIR } = require("../../src/config/fork.config.json");
+  const { productName, executableName } = require("../../electron-builder.fork.json");
+  assert.ok(bash.includes(`data_folder="Library/Application Support/${USER_DATA_DIR}"\n`));
+  assert.ok(bash.includes(`process_name="${productName}|${executableName}"\n`));
+  assert.ok(ps1.includes(`$dataFolder = "AppData\\Roaming\\${USER_DATA_DIR}"\n`));
 });
 
 // Every tool that acts on the real Mac is stubbed, so a test never touches a running app or keychain.
@@ -961,7 +983,7 @@ function macosScript(stubs = {}) {
     seed(path.join(bin, tool), `#!/bin/sh\n${body}\n`);
     fs.chmodSync(path.join(bin, tool), 0o755);
   }
-  const dataDir = path.join(paths.home, "Library/Application Support/open-whispr");
+  const dataDir = path.join(paths.home, "Library/Application Support/Titanium Whisper");
   seed(path.join(dataDir, "transcriptions.db"), "db");
   const run = (args, script = path.join(__dirname, "../../scripts/mdm/wipe-local-data-macos.sh")) =>
     spawnSync("/bin/bash", [script, ...args], {
@@ -997,11 +1019,17 @@ test(
     seed(path.join(sysTmp, "ow-sys.tmp"), "wav");
     seed(path.join(sysTmp, "other-sys.tmp"), "keep");
 
+    seed(path.join(`${dataDir}.unmigrated-1`, "transcriptions.db"), "db");
+    const upstreamDir = path.join(path.dirname(dataDir), "open-whispr");
+    seed(path.join(upstreamDir, "transcriptions.db"), "db");
+
     // Default run (with Jamf $1-$3 prefix and trailing slashes): keeps audit, wipe record, and models.
     const first = run(["/", "MacBook", "alice", "", `${home}//`]);
     assert.equal(first.status, 0, first.stderr);
-    assert.equal(first.stdout.trim(), `Cleaned OpenWhispr local data in ${home}`);
+    assert.equal(first.stdout.trim(), `Cleaned EdgeAssistant local data in ${home}`);
     assert.equal(exists(dataDir, "transcriptions.db"), false);
+    assert.equal(fs.existsSync(`${dataDir}.unmigrated-1`), false);
+    assert.equal(exists(upstreamDir, "transcriptions.db"), true);
     assert.equal(exists(dataDir, "audit/keep.jsonl"), true);
     assert.equal(exists(dataDir, "local-data-wipe.json"), true);
     assert.equal(exists(dataDir, "installed-models.json"), true);
@@ -1051,7 +1079,7 @@ test(
     const { home, dataDir, run } = macosScript({ pkill: "exit 0", pgrep: "exit 0", sleep: "" });
     const result = run([home]);
     assert.deepEqual([result.status, result.stdout], [1, ""]);
-    assert.match(result.stderr, /OpenWhispr is still running/);
+    assert.match(result.stderr, /EdgeAssistant is still running/);
     assert.equal(exists(dataDir, "transcriptions.db"), true);
   }
 );
@@ -1199,7 +1227,7 @@ test(
       return { status: result.status, output: `${result.stdout}${result.stderr}` };
     };
     const seedProfile = (folder) => {
-      const dataDir = path.join(folder, "AppData", "Roaming", "open-whispr");
+      const dataDir = path.join(folder, "AppData", "Roaming", "Titanium Whisper");
       const cacheDir = path.join(folder, ".cache", "openwhispr");
       for (const name of [...USER_DATA_ENTRIES, ...MODEL_USER_DATA_ENTRIES]) {
         seed(path.join(dataDir, name, "item"));
@@ -1226,7 +1254,7 @@ test(
     // A signed-out profile: keeps audit, wipe record, and models, and never follows a junction.
     const first = run("-UserProfile", profile);
     assert.equal(first.status, 0, first.output);
-    assert.match(first.output, /Cleaned OpenWhispr local data in/);
+    assert.match(first.output, /Cleaned EdgeAssistant local data in/);
     assert.deepEqual(
       fs.readdirSync(dataDir).sort(),
       [...KEPT_USER_DATA_ENTRIES, ...MODEL_USER_DATA_ENTRIES].sort()
@@ -1250,7 +1278,13 @@ test(
     fs.rmdirSync(path.join(profile, ".cache"));
 
     // The account running this test is signed in, so its profile is left alone.
-    const own = path.join(os.homedir(), "AppData", "Roaming", "open-whispr", "ow-wipe-test.txt");
+    const own = path.join(
+      os.homedir(),
+      "AppData",
+      "Roaming",
+      "Titanium Whisper",
+      "ow-wipe-test.txt"
+    );
     seed(own);
     t.after(() => fs.rmSync(own, { force: true }));
     const signedIn = run("-UserProfile", os.homedir());

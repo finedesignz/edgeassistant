@@ -118,6 +118,21 @@ test("visible steps respect agent, vision, localOnly, and platform support", asy
     false
   );
 
+  // Without a Google or Microsoft client id in the build, only macOS still has a calendar.
+  for (const isMac of [false, true]) {
+    const noClientIds = mod.getVisibleFinishSetupSteps({
+      agentAllowed: true,
+      screenContextAllowed: true,
+      screenContextSupported: true,
+      isMac,
+      calendarOAuthAvailable: false,
+    });
+    assert.equal(
+      noClientIds.some((s) => s.id === "calendar"),
+      isMac
+    );
+  }
+
   // On macOS under localOnly, Apple Calendar remains local so the step stays visible.
   const macLocalOnly = mod.getVisibleFinishSetupSteps({
     agentAllowed: true,

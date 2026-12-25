@@ -304,11 +304,15 @@ export function getVisibleFinishSetupSteps(input: {
   screenContextVisionPossible?: boolean;
   isMac?: boolean;
   localOnly?: boolean;
+  /** False when this build carries no Google or Microsoft client id. */
+  calendarOAuthAvailable?: boolean;
 }): FinishSetupStepSpec[] {
   return FINISH_SETUP_STEPS.filter((step) => {
-    // Google and Microsoft calendar OAuth are blocked on local-only devices;
-    // only macOS retains Apple Calendar locally.
-    if (step.id === "calendar" && input.localOnly && !input.isMac) return false;
+    // Google and Microsoft calendar OAuth are blocked on local-only devices, and need a
+    // client id in the build; only macOS has Apple Calendar without them.
+    if (step.id === "calendar" && !input.isMac) {
+      return !input.localOnly && (input.calendarOAuthAvailable ?? true);
+    }
     if (step.id === "skills") return input.agentAllowed;
     if (step.id === "screenContext") {
       return (

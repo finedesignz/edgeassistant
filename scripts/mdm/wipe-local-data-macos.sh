@@ -1,11 +1,11 @@
 #!/bin/bash
-# Removes OpenWhispr's local data from a Mac being offboarded (#3323).
-# Intended for MDM tools running as root (Jamf, Kandji, Intune). Quits OpenWhispr first; a
+# Removes EdgeAssistant's local data from a Mac being offboarded (#3323).
+# Intended for MDM tools running as root (Jamf, Kandji, Intune). Quits EdgeAssistant first; a
 # home where it is still running after 10 seconds is skipped (exit 1), so re-run the script.
 #
 #   wipe-local-data-macos.sh [--include-models] [home ...]
 #
-# Covers every home under /Users with OpenWhispr data unless homes are named.
+# Covers every home under /Users with EdgeAssistant data unless homes are named.
 # Models stay unless --include-models is passed. Audit logs and wipe records stay.
 # See docs/mdm-local-data-wipe.md.
 
@@ -16,7 +16,8 @@ kept_user_data=(audit meeting-audit-session.json meeting-audit-session.json.tmp 
 model_user_data=(installed-models.json)
 model_cache=(whisper-models parakeet-models diarization-models models whisper-vad voice-models embedding-models)
 temp_prefixes=(ow- openwhispr- whisper-input- whisper-output- parakeet- enterprise-buffer- enterprise-chunks- kwin-active-class-)
-data_folder="Library/Application Support/open-whispr"
+data_folder="Library/Application Support/Titanium Whisper"
+process_name="EdgeAssistant|edgeassistant"
 
 # Jamf Pro passes mount point, computer name, and user name in $1-$3.
 if [[ "${1-}" == / && $# -ge 3 ]]; then shift 3; fi
@@ -231,12 +232,12 @@ for home in "${homes[@]}"; do
     continue
   fi
 
-  if [[ -n "$owner_uid" ]] && pkill -u "$owner_uid" -x "OpenWhispr" 2>/dev/null; then
+  if [[ -n "$owner_uid" ]] && pkill -u "$owner_uid" -x "$process_name" 2>/dev/null; then
     i=0
-    while pgrep -u "$owner_uid" -x "OpenWhispr" >/dev/null 2>&1; do
+    while pgrep -u "$owner_uid" -x "$process_name" >/dev/null 2>&1; do
       if [[ $i -ge 50 ]]; then
         # It would write its data back after the wipe.
-        echo "Skipping $home: OpenWhispr is still running" >&2
+        echo "Skipping $home: EdgeAssistant is still running" >&2
         mark_home_failed
         continue 2
       fi
@@ -254,6 +255,13 @@ for home in "${homes[@]}"; do
 
   if check_safe_ancestors "$home" "Library" "Application Support"; then
     clean_directory_entries "$home/$data_folder" "$home_real" "${user_keep[@]}"
+    # Profiles a failed migration set aside, and its unfinished copy.
+    shopt -s nullglob
+    for aside in "$home/$data_folder".unmigrated-* "$home/$data_folder.migrating" "$home/$data_folder.migration-pending"; do
+      [[ -e "$aside" || -L "$aside" ]] || continue
+      remove_in_dir "$home/Library/Application Support" "${aside##*/}" "$home_real" || true
+    done
+    shopt -u nullglob
   fi
   if check_safe_ancestors "$home" ".cache"; then
     clean_directory_entries "$home/.cache/openwhispr" "$home_real" "${cache_keep[@]}"
@@ -303,7 +311,7 @@ for home in "${homes[@]}"; do
   fi
 
   if [[ "$home_touched" == true && "$home_failed" -eq 0 ]]; then
-    echo "Cleaned OpenWhispr local data in $home"
+    echo "Cleaned EdgeAssistant local data in $home"
   fi
 done
 

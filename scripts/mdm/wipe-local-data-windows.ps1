@@ -1,9 +1,9 @@
-# Removes OpenWhispr's local data from a Windows device being offboarded (#3323).
+# Removes EdgeAssistant's local data from a Windows device being offboarded (#3323).
 # Intended for MDM tools running as SYSTEM (e.g. Intune) while the target user is signed out.
 #
 #   wipe-local-data-windows.ps1 [-IncludeModels] [-UserProfile C:\Users\name, ...]
 #
-# Covers every signed-out profile in the Windows profiles folder (C:\Users) with OpenWhispr
+# Covers every signed-out profile in the Windows profiles folder (C:\Users) with EdgeAssistant
 # data unless profiles are named. Signed-in profiles, and shared folders while anyone is
 # signed in, are skipped (exit 1) so SYSTEM never deletes where a live session could redirect
 # it with a junction; deploy WipeLocalDataOnLaunch or re-run after sign-out.
@@ -29,6 +29,8 @@ $tempPrefixes = @("ow-", "openwhispr-", "whisper-input-", "whisper-output-", "pa
 $script:Failed = $false
 $script:ProfileFailed = $false
 $script:ProfileTouched = $false
+
+$dataFolder = "AppData\Roaming\Titanium Whisper"
 
 $profileList = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
 
@@ -179,7 +181,7 @@ $profiles = if ($UserProfile) {
   }
 } else {
   $userFolders | Where-Object {
-    -not (Test-ReparsePoint $_) -and (Test-Path -LiteralPath (Join-Path $_ "AppData\Roaming\open-whispr"))
+    -not (Test-ReparsePoint $_) -and (Test-Path -LiteralPath (Join-Path $_ $dataFolder))
   }
 }
 
@@ -207,7 +209,15 @@ foreach ($userDir in $profiles) {
   }
 
   if (Test-SafeChain $userDir @("AppData", "Roaming")) {
-    Clean-DirectoryEntries (Join-Path $userDir "AppData\Roaming\open-whispr") $userKeep
+    Clean-DirectoryEntries (Join-Path $userDir $dataFolder) $userKeep
+    # Profiles a failed migration set aside, and its unfinished copy.
+    $dataPath = Join-Path $userDir $dataFolder
+    $dataName = Split-Path $dataPath -Leaf
+    Get-ChildItem -Path (Split-Path $dataPath) -Force -ErrorAction SilentlyContinue |
+      Where-Object {
+        $_.Name -like "$dataName.unmigrated-*" -or
+        $_.Name -in @("$dataName.migrating", "$dataName.migration-pending")
+      } | ForEach-Object { Remove-SafeEntry $_ }
   }
   if (Test-SafeChain $userDir @(".cache")) {
     Clean-DirectoryEntries (Join-Path $userDir ".cache\openwhispr") $cacheKeep
@@ -221,7 +231,7 @@ foreach ($userDir in $profiles) {
   }
 
   if ($script:ProfileTouched -and -not $script:ProfileFailed) {
-    Write-Output "Cleaned OpenWhispr local data in $userDir"
+    Write-Output "Cleaned EdgeAssistant local data in $userDir"
   }
 }
 
