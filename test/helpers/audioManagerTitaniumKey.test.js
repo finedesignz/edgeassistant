@@ -16,7 +16,7 @@ test("dictation picks the key by the address it is sent to", async (t) => {
   });
   let license = "key/license.sig";
   // Main hands the license out for https addresses only.
-  window.electronAPI.getTitaniumServiceKey = async (url) =>
+  globalThis.window.electronAPI.getTitaniumServiceKey = async (url) =>
     url.startsWith("https://") ? license : null;
   const keyFor = (baseUrl) => {
     globalThis[settingsKey].cloudTranscriptionBaseUrl = baseUrl;
