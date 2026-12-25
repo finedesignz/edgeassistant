@@ -1,4 +1,6 @@
 import { EnterpriseAudioSettings } from "./EnterpriseAudioSettings";
+import { cloudFeatureVisible } from "../../config/cloudFeatures";
+import { CLOUD_ENABLED } from "../../config/forkRuntime";
 import { useCallback } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
@@ -94,14 +96,18 @@ export function UploadTranscriptionPanel() {
     isModeAllowed,
   } = usePolicyModeOptions<InferenceModeOption>(
     [
-      {
-        id: "openwhispr",
-        label: t("settingsPage.transcription.modes.openwhispr"),
-        description: t("settingsPage.transcription.modes.openwhisprDesc"),
-        icon: <Cloud className="w-4 h-4" />,
-        disabled: !isSignedIn,
-        signInRequired: !isSignedIn,
-      },
+      ...(CLOUD_ENABLED
+        ? [
+            {
+              id: "openwhispr" as const,
+              label: t("settingsPage.transcription.modes.openwhispr"),
+              description: t("settingsPage.transcription.modes.openwhisprDesc"),
+              icon: <Cloud className="w-4 h-4" />,
+              disabled: !isSignedIn,
+              signInRequired: !isSignedIn,
+            },
+          ]
+        : []),
       {
         id: "providers",
         label: t("settingsPage.transcription.modes.providers"),
@@ -204,7 +210,7 @@ export function UploadTranscriptionPanel() {
 
   return (
     <div className="space-y-3">
-      <EnterpriseAudioSettings />
+      {cloudFeatureVisible("enterpriseAudio", CLOUD_ENABLED) && <EnterpriseAudioSettings />}
       {managedActive && (
         <div className="rounded-lg border border-brand-solid/20 bg-brand-solid/[0.03] p-3">
           <p className="text-sm font-medium">

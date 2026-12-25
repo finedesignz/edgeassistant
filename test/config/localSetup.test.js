@@ -491,6 +491,17 @@ test("Cloud is only recommendable where the policy allows an off-device service"
   );
 });
 
+test("a build without the hosted cloud never recommends it", async () => {
+  assert.equal((await plan(mac({}), { cloudEnabled: false })).cloudAllowed, false);
+  // Where the organization runs the text models does not depend on the hosted cloud.
+  const organization = await plan(mac({}), {
+    cloudEnabled: false,
+    policy: managed({ llmModes: ["openwhispr"] }),
+  });
+  assert.equal(organization.cloudAllowed, false);
+  assert.equal(organization.organizationRunsText, true);
+});
+
 test("a policy that keeps AI models off the device says chat and notes run where it chose", async () => {
   // Policy clamps a local chat or notes scope to its allowed mode, Cloud here.
   assert.equal(
