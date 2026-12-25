@@ -42,7 +42,11 @@ async function startWithResult(t, startResult, electronAPI = {}) {
   const vite = await createRendererServer(t, {
     cachePrefix: "openwhispr-meeting-sign-in-toast-",
     mockModules: {
-      "/ui/useToast": `export const useToast = () => ({ toast: (props) => { globalThis.__signInToasts.push(props); return "1"; }, dismiss: () => {} });`,
+      "/ui/useToast": `
+        // Stable across renders, as the real provider's are.
+        const value = { toast: (props) => { globalThis.__signInToasts.push(props); return "1"; }, dismiss: () => {} };
+        export const useToast = () => value;
+      `,
       "/utils/requestSignIn": `export const requestSignIn = () => { globalThis.__signInRequests += 1; };`,
     },
   });
@@ -107,22 +111,45 @@ test("a session that expires mid-recording is explained without a Sign in action
   assert.equal(toast.actions, undefined);
 });
 
-for (const [error, message] of [
-  ["browser_open_failed", "titaniumAccount.errors.browser_open_failed"],
-  ["superseded", null],
-  [undefined, null],
-]) {
-  test(`Titanium sign-in from the toast, result ${error ?? "started"}`, async (t) => {
-    const { toast, i18n } = await startWithResult(
-      t,
-      { success: false, error: "Sign in", code: "TITANIUM_SIGN_IN_REQUIRED" },
-      { titaniumAuthSignIn: async () => ({ started: !error, error }) }
-    );
-    assert.equal(toast.description, i18n.t("notes.meeting.titaniumSignInRequired"));
-    await toast.actions[0].onClick();
-    assert.deepEqual(
-      globalThis.__signInToasts.slice(1).map((next) => next.description),
-      message ? [i18n.t(message)] : []
-    );
-  });
-}
+test("a Titanium sign-in started from the toast reports a failure at any step, once", async (t) => {
+  let announce;
+  let signIns = 0;
+  const signedOut = { configured: true, signedIn: false, licensed: false, error: null };
+  const { toast, i18n } = await startWithResult(
+    t,
+    { success: false, error: "Sign in", code: "TITANIUM_SIGN_IN_REQUIRED" },
+    {
+      titaniumAuthSignIn: async () => {
+        signIns += 1;
+        return { started: true };
+      },
+      titaniumAuthGetState: async () => signedOut,
+      onTitaniumAuthChanged: (callback) => {
+        announce = callback;
+        return () => {};
+      },
+    }
+  );
+  const send = (state) => React.act(async () => announce({ ...signedOut, ...state }));
+  const failures = () => globalThis.__signInToasts.slice(1).map((next) => next.description);
+  assert.equal(toast.description, i18n.t("notes.meeting.titaniumSignInRequired"));
+
+  await send({ error: "state_mismatch" });
+  assert.deepEqual(failures(), [], "an attempt started elsewhere is not reported here");
+
+  const expected = [];
+  for (const error of ["browser_open_failed", "browser_open_failed", "exchange_unreachable"]) {
+    await React.act(async () => toast.actions[0].onClick());
+    await send({ pending: true });
+    await send({ error });
+    expected.push(i18n.t(`titaniumAccount.errors.${error}`));
+    assert.deepEqual(failures(), expected);
+  }
+  assert.equal(signIns, 3);
+
+  await React.act(async () => toast.actions[0].onClick());
+  await send({ pending: true });
+  await send({ signedIn: true, licensed: true });
+  await send({ error: "no_pending_sign_in" });
+  assert.deepEqual(failures(), expected, "a completed attempt is over");
+});

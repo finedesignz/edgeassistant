@@ -7,6 +7,10 @@ const { createRendererServer, installBrowserGlobals } = require("../lib/renderer
 
 // Every place that offers Titanium sign-in must say why it failed and offer another try.
 const SURFACES = [
+  {
+    module: "/components/AuthenticationStep.tsx",
+    props: { onAuthComplete() {}, onNeedsVerification() {} },
+  },
   { module: "/components/TitaniumEnginePanel.tsx" },
   { module: "/components/settings/TitaniumAccountSection.tsx" },
   {
@@ -43,6 +47,17 @@ test("each sign-in surface shows a failure and keeps its button usable", async (
         const t = (key) => key;
         export function useTranslation() { return { t, i18n: { language: "en" } }; }
         export const initReactI18next = { type: "3rdParty", init() {} };
+      `,
+      // As in a shipped fork build: no hosted cloud account, Titanium only.
+      "/lib/auth": `
+        export const authClient = null;
+        export const AUTH_URL = "";
+        export const signInWithSocial = () => {};
+        export const signInWithSSO = () => {};
+        export const updateLastSignInTime = () => {};
+      `,
+      "/hooks/useAuth": `
+        export const useAuth = () => ({ isSignedIn: false, isLoaded: true, user: null });
       `,
       "/hooks/useTitaniumAuth": `
         export const useTitaniumAuth = () => ({ ...globalThis.__titaniumAuth, signIn() {} });

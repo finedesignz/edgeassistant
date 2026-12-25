@@ -108,6 +108,9 @@ class TitaniumSession extends EventEmitter {
     const url = this.buildSignIn();
     this.lastError = null;
     const attempt = this.pending;
+    // Before the browser opens, so a retry clears the last failure from the screen and
+    // the same failure again reads as a new one.
+    this.emit("changed", this.getState());
     try {
       await this.openExternal(url);
     } catch (error) {
@@ -116,7 +119,6 @@ class TitaniumSession extends EventEmitter {
       this.pending = null;
       return { started: false, error: this.fail("browser_open_failed", error).error };
     }
-    this.emit("changed", this.getState());
     return { started: true };
   }
 

@@ -12,6 +12,7 @@ import {
 import { requestMeetingRecordingAutoEnd } from "../helpers/meetingRecordingSession";
 import logger from "../utils/logger";
 import { requestSignIn } from "../utils/requestSignIn";
+import { useTitaniumAuth } from "../hooks/useTitaniumAuth";
 import { titaniumErrorKey } from "../helpers/titanium/titaniumOnboardingPolicy.js";
 
 const EMA_PREV = 0.5;
@@ -45,6 +46,12 @@ export default function MeetingRecordingMount(): null {
     (s) => s.systemAudioInterruptedNonce
   );
   const micCaptureStatus = useMeetingRecordingStore((s) => s.micCaptureStatus);
+  const {
+    signIn: titaniumSignIn,
+    signedIn: titaniumSignedIn,
+    error: titaniumError,
+  } = useTitaniumAuth();
+  const titaniumSignInStarted = useRef(false);
   const wasMicUnavailable = useRef(false);
   const wasSystemAudioSilent = useRef(false);
 
@@ -85,17 +92,9 @@ export default function MeetingRecordingMount(): null {
     const needsTitaniumSignIn = sentinel === "titaniumSignInRequired";
     const needsSignIn = sentinel === "signInRequired" || needsTitaniumSignIn;
     const signIn = needsTitaniumSignIn
-      ? async () => {
-          const result = await window.electronAPI?.titaniumAuthSignIn?.();
-          // A newer attempt that replaced this one reports for itself.
-          const failure = result?.error === "superseded" ? null : titaniumErrorKey(result?.error);
-          if (failure) {
-            toast({
-              title: t("notes.meeting.title"),
-              description: t(failure),
-              variant: "destructive",
-            });
-          }
+      ? () => {
+          titaniumSignInStarted.current = true;
+          void titaniumSignIn();
         }
       : requestSignIn;
     toast({
@@ -107,7 +106,23 @@ export default function MeetingRecordingMount(): null {
       actionsAlign: needsSignIn ? "end" : undefined,
     });
     // errorNonce re-fires this toast when the same error repeats back-to-back.
-  }, [error, errorNonce, toast, t]);
+  }, [error, errorNonce, toast, t, titaniumSignIn]);
+
+  // The sign-in finishes in the browser, long after the toast that offered it has gone,
+  // so a failure at any step of an attempt started here gets a toast of its own.
+  useEffect(() => {
+    if (!titaniumSignInStarted.current) return;
+    const failure = titaniumErrorKey(titaniumError);
+    if (!failure && !titaniumSignedIn) return;
+    titaniumSignInStarted.current = false;
+    if (failure) {
+      toast({
+        title: t("notes.meeting.title"),
+        description: t(failure),
+        variant: "destructive",
+      });
+    }
+  }, [titaniumError, titaniumSignedIn, toast, t]);
 
   // The store latches this once per recording; the ref keeps dependency
   // changes (e.g. a language switch recreating `t`) from re-firing the toast.
