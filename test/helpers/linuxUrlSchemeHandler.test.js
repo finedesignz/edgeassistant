@@ -105,7 +105,7 @@ test(
       [
         "[Desktop Entry]",
         "Type=Application",
-        "Name=OpenWhispr",
+        "Name=EdgeAssistant",
         "Exec=/home/user/Apps/OpenWhispr.AppImage %U",
         "Terminal=false",
         "NoDisplay=true",

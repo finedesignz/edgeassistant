@@ -9,6 +9,7 @@ const {
   resolveExecutablePath,
 } = require("./linuxAutostart");
 const { getLinuxSessionInfo } = require("./linuxSession");
+const { BRAND_NAME } = require("../config/forkConfig");
 
 const XDG_TOOL_TIMEOUT_MS = 3000;
 const PACKAGED_DESKTOP_FILE = "open-whispr.desktop";
@@ -43,7 +44,7 @@ function buildHandlerEntry(protocol, launchCommand, windowMatchLines) {
   return [
     "[Desktop Entry]",
     "Type=Application",
-    "Name=OpenWhispr",
+    `Name=${BRAND_NAME}`,
     `Exec=${[...launchCommand.map(formatExecArg), "%U"].join(" ")}`,
     "Terminal=false",
     "NoDisplay=true",
