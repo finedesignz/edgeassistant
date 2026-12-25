@@ -6209,7 +6209,7 @@
       "dictationActive": "音声入力がマイクを使用中です",
       "answerAgain": "この質問にもう一度答えてください",
       "screenRecordingRequired": "画面領域を選択するには画面収録を許可してください",
-      "screenRecordingRelaunch": "画面選択を有効にするにはOpenWhisprを再起動してください"
+      "screenRecordingRelaunch": "画面選択を有効にするには{{brand}}を再起動してください"
     },
     "composer": {
       "placeholder": "質問を話すか入力してください…",
@@ -8636,9 +8636,9 @@
       },
       "twin": {
         "eyebrow": "質問 05",
-        "question": "2026年のOpenWhisprツインは誰？",
+        "question": "2026年の{{brand}}ツインは誰？",
         "answerHeadline": "文字通り、\nみんな。",
-        "sub": "皆さんのことを何ひとつ知らないので、理論上は世界中の全OpenWhisprユーザーと100%一致します。",
+        "sub": "皆さんのことを何ひとつ知らないので、理論上は世界中の全{{brand}}ユーザーと100%一致します。",
         "youLabel": "あなた",
         "matchBadge": "100% 一致",
         "rerollCta": "別のツインを見る"
