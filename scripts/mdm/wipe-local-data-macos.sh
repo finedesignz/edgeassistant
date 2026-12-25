@@ -267,6 +267,12 @@ for home in "${homes[@]}"; do
     shopt -s nullglob
     for aside in "$home/$data_folder".unmigrated-* "$home/$data_folder.migrating" "$home/$data_folder.migration-pending"; do
       [[ -e "$aside" || -L "$aside" ]] || continue
+      if [[ "$aside" == *.unmigrated-* && -d "$aside" && ! -L "$aside" ]]; then
+        # This profile was in use, so its audit logs and wipe record stay.
+        clean_directory_entries "$aside" "$home_real" "${kept_user_data[@]}"
+        as_owner rmdir "$aside" 2>/dev/null || true
+        continue
+      fi
       remove_in_dir "$home/Library/Application Support" "${aside##*/}" "$home_real" || true
     done
     shopt -u nullglob

@@ -215,6 +215,9 @@ test("removes the profile copies a failed migration left beside the data folder"
   const aside = ["userData.unmigrated-1", "userData.migrating"];
   for (const name of aside) seed(path.join(root, name, "transcriptions.db"), "db");
   seed(path.join(root, "userData.migration-pending"), "");
+  const inUse = path.join(root, "userData.unmigrated-2");
+  seed(path.join(inUse, "audit", "keep.jsonl"), "{}\n");
+  seed(path.join(inUse, "titanium-session.bin"), "token");
   seed(path.join(root, "userData-other", "keep.txt"), "keep");
 
   assert.deepEqual(await removeLocalData({ includeModels: false, roots }), NOTHING_LEFT);
@@ -223,6 +226,8 @@ test("removes the profile copies a failed migration left beside the data folder"
     assert.equal(exists(root, name), false, name);
   }
   assert.equal(exists(root, "userData-other", "keep.txt"), true);
+  assert.deepEqual(fs.readdirSync(inUse), ["audit"]);
+  assert.equal(exists(inUse, "audit", "keep.jsonl"), true);
 });
 
 test("preserves audit files when AuditLogPath sits inside a wiped folder", async () => {
@@ -1023,6 +1028,9 @@ test(
       (suffix) => `${dataDir}${suffix}`
     );
     for (const leftover of leftovers) seed(path.join(leftover, "transcriptions.db"), "db");
+    const inUse = `${dataDir}.unmigrated-2`;
+    seed(path.join(inUse, "audit/keep.jsonl"), "{}\n");
+    seed(path.join(inUse, "titanium-session.bin"), "token");
     const upstreamDir = path.join(path.dirname(dataDir), "open-whispr");
     seed(path.join(upstreamDir, "transcriptions.db"), "db");
 
@@ -1032,6 +1040,8 @@ test(
     assert.equal(first.stdout.trim(), `Cleaned EdgeAssistant local data in ${home}`);
     assert.equal(exists(dataDir, "transcriptions.db"), false);
     for (const leftover of leftovers) assert.equal(fs.existsSync(leftover), false, leftover);
+    assert.deepEqual(fs.readdirSync(inUse), ["audit"]);
+    assert.equal(exists(inUse, "audit/keep.jsonl"), true);
     assert.equal(exists(upstreamDir, "transcriptions.db"), true);
     assert.equal(exists(dataDir, "audit/keep.jsonl"), true);
     assert.equal(exists(dataDir, "local-data-wipe.json"), true);
@@ -1296,6 +1306,9 @@ test(
 
     const leftovers = [".unmigrated-1", ".migrating", ".migration-pending"];
     for (const suffix of leftovers) seed(path.join(`${dataDir}${suffix}`, "transcriptions.db"));
+    const inUse = `${dataDir}.unmigrated-2`;
+    seed(path.join(inUse, "audit", "keep.jsonl"));
+    seed(path.join(inUse, "titanium-session.bin"));
 
     // A signed-out profile: keeps audit, wipe record, and models, and never follows a junction.
     const first = run("-UserProfile", profile);
@@ -1312,6 +1325,8 @@ test(
 
     for (const suffix of leftovers)
       assert.equal(fs.existsSync(`${dataDir}${suffix}`), false, suffix);
+    assert.deepEqual(fs.readdirSync(inUse), ["audit"]);
+    assert.equal(exists(inUse, "audit", "keep.jsonl"), true);
 
     // Brackets in a profile's name are not a wildcard for its neighbor's.
     const [bracketed, neighbor] = [`${profile}[x]`, `${profile}x`];

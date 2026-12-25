@@ -340,8 +340,26 @@ async function removeLocalData({
     if (error.code !== "ENOENT") errors.push(`migration copies: ${error.message}`);
   }
 
+  // A profile set aside was in use, so its audit logs and wipe record stay like the main one's.
+  // The unfinished copy only repeats files that are still in the old app's folder.
+  const removeLeftover = async (name) => {
+    const target = path.join(path.dirname(roots.userData), name);
+    const stat = await fs.promises.lstat(target).catch(() => null);
+    if (!stat?.isDirectory() || !name.includes(".unmigrated-")) return remove(name, target);
+    try {
+      for (const child of await fs.promises.readdir(target)) {
+        if (!KEPT_USER_DATA_ENTRIES.includes(child)) {
+          await remove(`${name}/${child}`, path.join(target, child));
+        }
+      }
+      if ((await fs.promises.readdir(target)).length === 0) await fs.promises.rmdir(target);
+    } catch (error) {
+      errors.push(`${name}: ${error.message}`);
+    }
+  };
+
   await Promise.all([
-    ...leftovers.map((name) => remove(name, path.join(path.dirname(roots.userData), name))),
+    ...leftovers.map(removeLeftover),
     ...userDataEntries.map((name) => remove(name, path.join(roots.userData, name))),
     ...homeCacheEntries.map((name) => remove(name, path.join(roots.homeCache, name))),
     ...cacheRootEntries.map((name) =>

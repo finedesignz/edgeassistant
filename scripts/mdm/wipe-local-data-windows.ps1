@@ -188,7 +188,22 @@ function Clean-MigrationLeftovers([string]$DirPath) {
     return
   }
   foreach ($entry in $entries) {
-    if (Test-MigrationLeftover $entry.Name) { Remove-SafeEntry $entry }
+    if (-not (Test-MigrationLeftover $entry.Name)) { continue }
+    $isLink = [bool]($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    if ($entry.Name -like "*.unmigrated-*" -and $entry -is [IO.DirectoryInfo] -and -not $isLink) {
+      # This profile was in use, so its audit logs and wipe record stay.
+      Clean-DirectoryEntries $entry.FullName $keptUserData
+      try {
+        if (-not (Get-ChildItem -LiteralPath $entry.FullName -Force -ErrorAction Stop)) {
+          Remove-SafeEntry $entry
+        }
+      } catch {
+        Write-Warning "Failed to list $($entry.FullName): $_"
+        Mark-ProfileFailed
+      }
+    } else {
+      Remove-SafeEntry $entry
+    }
   }
 }
 

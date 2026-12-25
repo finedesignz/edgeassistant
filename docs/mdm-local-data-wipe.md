@@ -1,6 +1,6 @@
 # Wiping OpenWhispr Local Data on Offboarding
 
-> **EdgeAssistant (this fork):** the scripts and the in-app wipe clean this app's own profile, `Titanium Whisper` (`%APPDATA%\Titanium Whisper`, `~/Library/Application Support/Titanium Whisper`), including copies a failed migration left beside it. They share the `~/.cache/openwhispr` and `~/.openwhispr` folders with OpenWhispr. An older OpenWhispr profile (`OpenWhispr` or `open-whispr`) that EdgeAssistant once copied its data from is **not** removed: delete it separately when offboarding.
+> **EdgeAssistant (this fork):** the scripts and the in-app wipe clean this app's own profile, `Titanium Whisper` (`%APPDATA%\Titanium Whisper`, `~/Library/Application Support/Titanium Whisper`), including copies a failed migration left beside it (audit logs and wipe records in a set-aside profile stay). They share the `~/.cache/openwhispr` and `~/.openwhispr` folders with OpenWhispr. An older OpenWhispr profile (`OpenWhispr` or `open-whispr`) that EdgeAssistant once copied its data from is **not** removed: delete it separately when offboarding.
 
 When a team member leaves, IT can remove OpenWhispr's local data from their device in three ways:
 
