@@ -537,8 +537,7 @@ function createUpdater() {
   }
 }
 
-// The fork reads the API address from its config, never from OPENWHISPR_API_URL.
-const TEST_API_URL = require("../../src/config/forkConfig").API_URL;
+const TEST_API_URL = "https://api.openwhispr.test";
 
 function useTestApi(t) {
   const previousApiUrl = process.env.OPENWHISPR_API_URL;

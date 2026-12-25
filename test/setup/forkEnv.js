@@ -1,8 +1,9 @@
 // Upstream-derived tests exercise the hosted-cloud code paths. The shipped fork config
 // leaves every hosted URL empty (cloud disabled), so the suite opts in through env.
 // Cloud-disabled behavior is covered by the pure policy tests (forkConfig, forkDefaults).
+// The fork ignores OPENWHISPR_API_URL, so the address here is the one those tests set there.
 const defaults = {
-  VITE_OPENWHISPR_API_URL: "https://api.test.invalid",
+  VITE_OPENWHISPR_API_URL: "https://api.openwhispr.test",
   VITE_AUTH_URL: "https://auth.test.invalid",
   VITE_SITE_URL: "https://openwhispr.com",
   VITE_DOCS_URL: "https://docs.openwhispr.com",
