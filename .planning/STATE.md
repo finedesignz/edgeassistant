@@ -8,7 +8,7 @@ current_phase_name: "Connectors on Titanium accounts"
 status: milestone_complete_with_gaps
 last_updated: "2026-11-20"
 last_activity: 2026-11-20
-last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, AUTH-01 dev/staging schemes, E2E sign-in unproven"
+last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, E2E sign-in unproven"
 progress:
   total_phases: 7
   completed_phases: 7
