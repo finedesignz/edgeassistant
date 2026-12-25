@@ -92,3 +92,36 @@ test("a calendar without a client id in this build is not offered", async (t) =>
   assert.ok(card.button("Google"));
   assert.equal(card.button("Outlook"), null);
 });
+
+test("returns null on Windows/Linux in localOnly mode when no providers are available", async (t) => {
+  let root;
+  t.after(async () => {
+    if (root) await React.act(async () => root.unmount());
+  });
+  installBrowserGlobals(t);
+  globalThis.window.electronAPI.getPlatform = () => "win32";
+  const container = installInteractiveDom(t);
+  const vite = await createRendererServer(t, {
+    cachePrefix: "openwhispr-connect-calendar-localonly-",
+    mockModules: {
+      "/hooks/useCalendarConnect": `
+        export const useCalendarConnect = () => ({
+          connecting: null,
+          error: null,
+          appleDenied: false,
+          connect: async () => {},
+          cancel: () => {},
+        });
+      `,
+      "/stores/policyStore": `
+        export const usePolicyStore = (sel) => sel({ localOnly: true });
+      `,
+    },
+  });
+  const { default: ConnectCalendarCard } = await vite.ssrLoadModule(
+    "/components/ConnectCalendarCard.tsx"
+  );
+  root = createRoot(container);
+  await React.act(async () => root.render(React.createElement(ConnectCalendarCard)));
+  assert.equal(container.textContent.trim(), "");
+});

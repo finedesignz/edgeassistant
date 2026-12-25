@@ -53,7 +53,7 @@ export default function CalendarConnectionsStep() {
       description: isCalendarOAuthConfigured(oauthConfigured, "microsoft")
         ? t("onboarding.rehaul.notes.connectors.microsoftDescription")
         : t("integrations.notAvailableInBuild"),
-      connected: store.mcalAccounts.length > 0,
+      connected: store.mcalAccounts.some((account) => !account.needsReconnect),
       configured: isCalendarOAuthConfigured(oauthConfigured, "microsoft"),
     },
     ...(isMac

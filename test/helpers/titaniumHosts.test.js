@@ -44,3 +44,32 @@ test("an empty or missing fork config matches nothing", async () => {
     false
   );
 });
+
+test("live preview reaches our server only when the recording goes there too", async () => {
+  const { previewsThroughTitanium } = await import("../../src/helpers/titanium/titaniumHosts.js");
+  const forkConfig = { DEFAULT_STT: { baseUrl: "https://stt.titaniumlabs.us/v1" } };
+  const ours = {
+    useLocalWhisper: false,
+    transcriptionMode: "providers",
+    cloudTranscriptionProvider: "custom",
+    cloudTranscriptionBaseUrl: "https://stt.titaniumlabs.us/v1",
+    remoteTranscriptionUrl: "",
+  };
+  assert.equal(previewsThroughTitanium(ours, forkConfig), true);
+  // Self-hosted mode without a saved address still records through the custom provider.
+  assert.equal(
+    previewsThroughTitanium({ ...ours, transcriptionMode: "self-hosted" }, forkConfig),
+    true
+  );
+  for (const change of [
+    {
+      transcriptionMode: "self-hosted",
+      remoteTranscriptionUrl: "https://stt.corp.example/v1",
+    },
+    { useLocalWhisper: true },
+    { cloudTranscriptionProvider: "openai" },
+    { cloudTranscriptionBaseUrl: "https://stt.corp.example/v1" },
+  ]) {
+    assert.equal(previewsThroughTitanium({ ...ours, ...change }, forkConfig), false);
+  }
+});

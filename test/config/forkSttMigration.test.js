@@ -17,9 +17,15 @@ test("repoints legacy host, keeping path, trailing slash and endpoint suffix", a
   const { migrateLegacySttUrl } = await import("../../src/config/forkSttMigration.ts");
   assert.equal(migrateLegacySttUrl(`https://${OLD}/v1`, "stt.titaniumlabs.us"), NEW_BASE);
   assert.equal(migrateLegacySttUrl(`https://${OLD}/v1/`, "stt.titaniumlabs.us"), `${NEW_BASE}/`);
-  assert.equal(migrateLegacySttUrl(`https://${OLD}`, "stt.titaniumlabs.us"), "https://stt.titaniumlabs.us");
   assert.equal(
-    migrateLegacySttUrl(`https://${OLD.toUpperCase()}/v1/audio/transcriptions`, "stt.titaniumlabs.us"),
+    migrateLegacySttUrl(`https://${OLD}`, "stt.titaniumlabs.us"),
+    "https://stt.titaniumlabs.us"
+  );
+  assert.equal(
+    migrateLegacySttUrl(
+      `https://${OLD.toUpperCase()}/v1/audio/transcriptions`,
+      "stt.titaniumlabs.us"
+    ),
     "https://stt.titaniumlabs.us/v1/audio/transcriptions"
   );
 });

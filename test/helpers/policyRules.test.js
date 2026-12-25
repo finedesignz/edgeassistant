@@ -952,6 +952,36 @@ test("screen context is allowed unless a managed policy turns it off", async () 
   );
 });
 
+test("isDesktopControlAllowed requires agent and screen context and honors optional desktopControlEnabled", async () => {
+  const { isDesktopControlAllowed, isDesktopControlBlockedByOrg } = await load();
+  const managed = (features) => ({
+    status: "managed",
+    policy: { ...policy, features: { ...policy.features, ...features } },
+    appVersion: "1.8.1",
+  });
+
+  assert.equal(
+    isDesktopControlAllowed({ status: "unmanaged", policy: null, appVersion: null }),
+    true
+  );
+  assert.equal(
+    isDesktopControlAllowed({ status: "loading", policy: null, appVersion: null }),
+    false
+  );
+  assert.equal(isDesktopControlAllowed(managed({})), true);
+  assert.equal(isDesktopControlAllowed(managed({ desktopControlEnabled: true })), true);
+  assert.equal(isDesktopControlAllowed(managed({ desktopControlEnabled: false })), false);
+  assert.equal(isDesktopControlAllowed(managed({ screenContextEnabled: false })), false);
+  assert.equal(isDesktopControlAllowed(managed({ agentEnabled: false })), false);
+
+  assert.equal(isDesktopControlBlockedByOrg(managed({ desktopControlEnabled: false })), true);
+  assert.equal(isDesktopControlBlockedByOrg(managed({})), false);
+  assert.equal(
+    isDesktopControlBlockedByOrg({ status: "loading", policy: null, appVersion: "1.8.1" }),
+    false
+  );
+});
+
 test("only a resolved managed policy reports web search as turned off by the org", async () => {
   const { isWebSearchBlockedByOrg } = await load();
   const managed = (features) => ({
@@ -1205,4 +1235,28 @@ test("the local-history policy is resolved only once the fetch has settled", asy
   assert.equal(isLocalHistoryPolicyResolved(snapshot("idle")), false);
   assert.equal(isLocalHistoryPolicyResolved(snapshot("loading")), false);
   assert.equal(isLocalHistoryPolicyResolved(snapshot("error")), false);
+});
+
+test("domain-only sharing permits only private recovery and domain visibility", async () => {
+  const { isShareActionAllowed, isShareVisibilityAllowed } = await load();
+  const snapshot = {
+    status: "managed",
+    policy: {
+      ...policy,
+      sharing: { externalLinkSharing: "domain_only" },
+    },
+    appVersion: "1.8.1",
+  };
+
+  assert.equal(isShareVisibilityAllowed(snapshot, "private"), true);
+  assert.equal(isShareVisibilityAllowed(snapshot, "domain"), true);
+  assert.equal(isShareVisibilityAllowed(snapshot, "invited"), false);
+  assert.equal(isShareVisibilityAllowed(snapshot, "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "rotate-link", "link"), false);
+  assert.equal(isShareActionAllowed(snapshot, "invite", "private"), false);
+  // A domain share's link stays copyable — it is scoped to the allowed domain.
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "domain"), true);
+  assert.equal(isShareActionAllowed(snapshot, "rotate-link", "domain"), true);
+  assert.equal(isShareActionAllowed(snapshot, "copy-link", "invited"), false);
 });

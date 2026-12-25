@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { BRAND_NAME } from "../config/forkRuntime";
-import { NotebookPen, PanelRight } from "./icons";
+import { NotebookPen, SquareSlash } from "./icons";
 
 interface DictionaryEmptyIllustrationProps {
   variant: "dictionary" | "snippets";
@@ -36,7 +36,7 @@ export default function DictionaryEmptyIllustration({ variant }: DictionaryEmpty
           />
         </svg>
         <span className="flex size-18 items-center justify-center rounded-full bg-brand-solid/10 text-brand-solid dark:bg-brand-solid/20">
-          {isSnippet ? <PanelRight size={28} /> : <NotebookPen size={28} />}
+          {isSnippet ? <SquareSlash size={28} /> : <NotebookPen size={28} />}
         </span>
       </span>
 

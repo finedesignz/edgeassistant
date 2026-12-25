@@ -42,6 +42,8 @@ interface IntegrationsViewProps {
   onStartSkillChat?: (start: SkillChatStart) => void;
   openSkillRequest?: SkillOpenRequest | null;
   onOpenSkillRequestHandled?: () => void;
+  /** Highlights the first recommended skill when arriving from Explore OpenWhispr. */
+  guidedSkills?: boolean;
 }
 
 export default function IntegrationsView({
@@ -52,6 +54,7 @@ export default function IntegrationsView({
   onStartSkillChat,
   openSkillRequest,
   onOpenSkillRequestHandled,
+  guidedSkills = false,
 }: IntegrationsViewProps): ReactElement {
   const { t } = useTranslation();
   const isMac = window.electronAPI?.getPlatform?.() === "darwin";
@@ -69,7 +72,7 @@ export default function IntegrationsView({
     (state) =>
       [
         state.gcalAccounts.length > 0,
-        state.mcalAccounts.length > 0,
+        state.mcalAccounts.some((account) => !account.needsReconnect),
         isMac && state.appleCalendarConnected,
       ].filter(Boolean).length
   );
@@ -132,6 +135,7 @@ export default function IntegrationsView({
       <SkillsPane
         title={titleOf("skills")}
         active={section === "skills"}
+        guided={guidedSkills}
         onStartSkillChat={onStartSkillChat}
         openSkillRequest={openSkillRequest}
         onOpenSkillRequestHandled={onOpenSkillRequestHandled}
@@ -257,7 +261,10 @@ export default function IntegrationsView({
           </Select>
         </div>
 
-        <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto px-8 pt-6 pb-6 @max-2xl:px-5">
+        <div
+          ref={scroller}
+          className={`flex-1 min-h-0 overflow-y-auto px-8 pt-6 @max-2xl:px-5 ${guidedSkills ? "pb-20" : "pb-6"}`}
+        >
           <div className="max-w-[760px]">
             {INTEGRATIONS_SECTIONS.filter((id) => mounted.has(id)).map((id) => (
               <div

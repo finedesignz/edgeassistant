@@ -4,6 +4,7 @@ import EmptyStateCard from "./ui/EmptyStateCard";
 import { cn } from "./lib/utils";
 import { calendarProviders } from "../config/agentCapabilities";
 import { useCalendarConnect } from "../hooks/useCalendarConnect";
+import { usePolicyStore } from "../stores/policyStore";
 import type { CalendarProvider } from "../utils/calendarConnect";
 import {
   isCalendarOAuthConfigured,
@@ -20,26 +21,29 @@ const PROVIDERS: Record<CalendarProvider, { name: string; logo: string }> = {
   apple: { name: "Apple", logo: appleCalendarLogo },
 };
 
+interface ConnectCalendarCardProps {
+  /** Renders only the provider buttons and status notices without repeating the card heading. */
+  embedded?: boolean;
+  oauthConfigured?: CalendarOAuthConfigured | null;
+}
+
 /** Home's calendar empty state: each provider connects in place. */
 export default function ConnectCalendarCard({
+  embedded = false,
   oauthConfigured = null,
-}: {
-  oauthConfigured?: CalendarOAuthConfigured | null;
-}) {
+}: ConnectCalendarCardProps) {
   const { t } = useTranslation();
   const { connecting, error, appleDenied, connect, cancel } = useCalendarConnect();
+  const localOnly = usePolicyStore((s) => s.localOnly);
   const title = t("upcoming.connectCalendar");
   // A provider without an OAuth client id in this build can't connect, so it isn't offered.
   const providers = calendarProviders().filter(
-    (id) => id === "apple" || isCalendarOAuthConfigured(oauthConfigured, id)
+    (id) => id === "apple" || (!localOnly && isCalendarOAuthConfigured(oauthConfigured, id))
   );
+  if (providers.length === 0) return null;
 
-  return (
-    <EmptyStateCard
-      className="px-4 py-6"
-      title={title}
-      description={t("upcoming.connectCalendarDescription")}
-    >
+  const content = (
+    <>
       <div role="group" aria-label={title} className="flex gap-3 self-stretch">
         {providers.map((id) => {
           const { name, logo } = PROVIDERS[id];
@@ -118,6 +122,24 @@ export default function ConnectCalendarCard({
           )}
         </p>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-default/70 bg-surface-primary p-4">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <EmptyStateCard
+      className="px-4 py-6"
+      title={title}
+      description={t("upcoming.connectCalendarDescription")}
+    >
+      {content}
     </EmptyStateCard>
   );
 }

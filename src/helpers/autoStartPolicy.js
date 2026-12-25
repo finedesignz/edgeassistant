@@ -8,6 +8,10 @@
 const { APP_ID } = require("../config/fork.config.json");
 
 const HIDDEN_LAUNCH_FLAG = "--hidden";
+// Set on the relaunch after a Windows sandbox permission repair (#2555,
+// windowsSandboxStartup.js), so a failure that survives the repair isn't
+// offered the same repair again.
+const SANDBOX_REPAIRED_FLAG = "--openwhispr-permissions-repaired";
 // Windows names the Run entry after the AppUserModelId, which main.js sets from the same id.
 const BASE_WINDOWS_APP_ID = APP_ID;
 
@@ -139,14 +143,20 @@ function wasLaunchedHidden({ platform, argv, loginItemSettings }) {
 }
 
 // A relaunch must not replay how this process was launched: --hidden would put the
-// restarted app in the tray, and startup would handle a cold-start deep link again
-// (a sign-in link would restore the session a reset just cleared). An AppImage runs
+// restarted app in the tray, startup would handle a cold-start deep link again
+// (a sign-in link would restore the session a reset just cleared), and a sandbox
+// repair's flag would outlive the launch it was meant for. An AppImage runs
 // from a FUSE mount that is gone once this process exits, so app.relaunch() cannot
 // bring it back: getRelaunchWaiter() starts the on-disk file from outside instead.
 function getRelaunchOptions({ argv, protocol, appImagePath }) {
   const args = argv
     .slice(1)
-    .filter((arg) => arg !== HIDDEN_LAUNCH_FLAG && !arg.startsWith(`${protocol}://`));
+    .filter(
+      (arg) =>
+        arg !== HIDDEN_LAUNCH_FLAG &&
+        arg !== SANDBOX_REPAIRED_FLAG &&
+        !arg.startsWith(`${protocol}://`)
+    );
   return appImagePath ? { launcherPath: appImagePath, args } : { args };
 }
 
@@ -167,6 +177,7 @@ function getRelaunchWaiter({ launcherPath, args, pid }) {
 
 module.exports = {
   HIDDEN_LAUNCH_FLAG,
+  SANDBOX_REPAIRED_FLAG,
   getLoginItemArgs,
   resolveLoginItemWrite,
   needsDevLoginItemRemoval,
