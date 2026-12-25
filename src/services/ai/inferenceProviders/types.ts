@@ -1,7 +1,8 @@
 import type { ReasoningConfig } from "../../BaseReasoningService";
 
 export interface ProviderContext {
-  getApiKey(provider: string): Promise<string>;
+  /** `requestUrl`: where a "custom" key will be sent, if not the Custom cleanup endpoint. */
+  getApiKey(provider: string, requestUrl?: string): Promise<string>;
   getSystemPrompt(agentName: string | null, config: ReasoningConfig): string;
   getCustomDictionary(extraWords?: readonly string[]): string[];
   getPreferredLanguage(): string;

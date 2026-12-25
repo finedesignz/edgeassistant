@@ -82,26 +82,28 @@ class SttApiStreaming {
       const settle = (error) => {
         if (settled) return;
         settled = true;
-        clearTimeout(this.connectionTimeout);
-        this.connectionTimeout = null;
+        clearTimeout(connectionTimeout);
         if (error) {
-          this.cleanup();
+          if (this.ws === socket) this.cleanup();
+          else socket.close();
           reject(error);
         } else {
           resolve();
         }
       };
 
-      this.connectionTimeout = setTimeout(
-        () => settle(new Error("stt-api stream connection timeout")),
-        CONNECT_TIMEOUT_MS
-      );
-
       const protocols = this.segmentsMode ? [STT_API_SEGMENTS_SUBPROTOCOL] : [];
       const socket = new WebSocket(url, protocols, {
         headers: { Authorization: `Bearer ${key}` },
       });
       this.ws = socket;
+
+      // Armed after the socket exists: the constructor throws on a key it cannot send.
+      const connectionTimeout = setTimeout(
+        () => settle(new Error("stt-api stream connection timeout")),
+        CONNECT_TIMEOUT_MS
+      );
+      this.connectionTimeout = connectionTimeout;
 
       socket.on("open", () => {
         // Cancelled (cleanup ran) while the handshake was in flight: never arm a keep-alive.
@@ -125,7 +127,11 @@ class SttApiStreaming {
         settle(null);
       });
 
-      socket.on("message", (data) => this._handleMessage(data));
+      // A socket that was dropped or replaced must go quiet: a late frame would land in
+      // another recording or account, and its close would end the connection now in use.
+      socket.on("message", (data) => {
+        if (this.ws === socket) this._handleMessage(data);
+      });
 
       socket.on("error", (error) => {
         const wasActive = this.isConnected;
@@ -134,6 +140,7 @@ class SttApiStreaming {
           settle(error);
           return;
         }
+        if (this.ws !== socket) return;
         this.cleanup();
         if (wasActive && !this.isDisconnecting) this._notifyConnectionLost(error);
       });
@@ -149,6 +156,7 @@ class SttApiStreaming {
           settle(new Error(`stt-api stream closed before ready (code: ${code})`));
           return;
         }
+        if (this.ws !== socket) return;
         this._resolveFinish();
         this.cleanup();
         if (wasActive && !this.isDisconnecting) {

@@ -458,3 +458,20 @@ test("a key saved for a server keeps its loaded list on screen while the list re
   await panel.wait(0);
   assert.deepEqual(listedIds(), ["llama-new"]);
 });
+
+test("the model list asks our own server with the license, never a key saved for another one", async (t) => {
+  const { baseUrl } = require("../../src/config/fork.config.json").DEFAULT_STT;
+  const keys = [];
+  const fetch = async (_url, init) => {
+    keys.push(init.headers.Authorization);
+    return modelList();
+  };
+  const panel = await mount(t, {
+    overrides: { baseUrl, apiKey: "sk-other" },
+    electronAPI: { getTitaniumServiceKey: async () => "license/key.sig" },
+    fetch,
+  });
+  await panel.wait(0);
+  assert.ok(keys.length > 0);
+  for (const key of keys) assert.equal(key, "Bearer license/key.sig");
+});

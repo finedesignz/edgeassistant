@@ -2125,6 +2125,66 @@ test("scheduled refresh upgrades null accountId to the bound account before firi
   assert.equal(removals[0].workspaceId, "ws-managed");
 });
 
+test("a refresh timer that fires a millisecond early is not throttled into losing the removal", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const removals = [];
+  let validatedAccountId = "account-a";
+  let calls = 0;
+  let clock = 1_000;
+  let releaseSecond;
+  const context = setup(
+    async () => {
+      calls += 1;
+      if (calls === 1) {
+        const body = validPolicy();
+        body.data.managedBy = ["ws-managed"];
+        return response(200, body);
+      }
+      if (calls === 2) {
+        await new Promise((resolve) => {
+          releaseSecond = resolve;
+        });
+        return response(200, { data: { managed: false, policy: null, policyUpdatedAt: null } });
+      }
+      return response(401, {
+        code: "WORKSPACE_MEMBER_REMOVED",
+        workspaceId: "ws-managed",
+        removedAt: "2026-11-20T00:00:00.000Z",
+      });
+    },
+    {
+      getValidatedAccountId: () => validatedAccountId,
+      now: () => clock,
+      minimumAttemptIntervalMs: 20,
+      successfulRefreshMs: 60_000,
+      onWorkspaceRemoval: (r) => removals.push(r) > 0,
+    }
+  );
+  t.after(context.cleanup);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  await context.manager.getPolicy({ accountId: "account-a", expectedAuthGeneration: 1 });
+  validatedAccountId = null;
+  context.tokenState.token = "token-b";
+  context.tokenState.generation = 2;
+  const inflight = context.manager.getPolicy({ expectedAuthGeneration: 2 });
+  await settle();
+  const refreshUnbound = context.manager.getPolicy({ expectedAuthGeneration: 2, refresh: true });
+  releaseSecond();
+  await Promise.all([inflight, refreshUnbound]);
+  validatedAccountId = "account-a";
+
+  // Timers run on a monotonic clock, so Date.now() can still read 19 ms at a 20 ms timer.
+  for (let elapsed = 1; elapsed <= 40 && removals.length === 0; elapsed++) {
+    clock = 1_000 + elapsed - 1;
+    t.mock.timers.tick(1);
+    await settle();
+  }
+  assert.equal(calls, 3);
+  assert.equal(removals.length, 1);
+  assert.equal(removals[0].accountId, "account-a");
+});
+
 test("rotated bearer promotes a managed verdict without removals once bound, without rewriting on heldPolicy", async (t) => {
   let validatedAccountId = null;
   const context = setup(

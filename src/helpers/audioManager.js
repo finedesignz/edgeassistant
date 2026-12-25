@@ -21,7 +21,7 @@ import {
   isFillerOnly,
   isPlausibleCombinedCleanup,
 } from "../utils/cleanupOutput";
-import { isAzureOpenAIEndpoint } from "../utils/urlUtils";
+import { isAzureOpenAIEndpoint, withHttpsScheme } from "../utils/urlUtils";
 import { withSessionRefresh } from "../lib/auth";
 import {
   getBaseLanguageCode,
@@ -3549,7 +3549,7 @@ class AudioManager {
     }
 
     // Check cache (invalidate if provider changed)
-    const destinationUrl = transcriptionDestinationUrl(s);
+    const destinationUrl = withHttpsScheme(transcriptionDestinationUrl(s));
     const isTitaniumService = isTitaniumServiceUrl(destinationUrl, { DEFAULT_STT, TITANIUM });
     if (
       this.cachedApiKey !== null &&

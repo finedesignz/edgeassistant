@@ -2,6 +2,7 @@ import type { InferenceProvider } from "./types";
 import { buildApiUrl } from "../../../config/constants";
 import { getSettings } from "../../../stores/settingsStore";
 import logger from "../../../utils/logger";
+import { customEndpointKey } from "../../customEndpointKey";
 import { resolveSelfHostedOpenAIBase } from "../openaiBase";
 
 export const lanProvider: InferenceProvider = {
@@ -18,8 +19,10 @@ export const lanProvider: InferenceProvider = {
       // Ask for the cleanup key at call time: the store copy in the dictation
       // panel is only hydrated at startup, so a key saved in the control panel
       // later would not be sent.
-      const apiKey =
-        config.customApiKey?.trim() || (isAgentCall ? "" : await ctx.getApiKey("custom"));
+      const apiKey = await customEndpointKey(
+        lanUrl,
+        config.customApiKey?.trim() || (isAgentCall ? "" : await ctx.getApiKey("custom", lanUrl))
+      );
       const resolvedModel = model?.trim() || "default";
       return await ctx.callChatCompletionsApi(
         endpoint,

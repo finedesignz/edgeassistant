@@ -160,11 +160,22 @@ test(
   withTmpXdgDirs(async () => {
     const { buildDesktopFileContents } = await load();
 
-    const contents = buildDesktopFileContents('/home/o"neill/$HOME/`app`\\v/OpenWhispr', null);
-    assert.match(
-      contents,
-      /^Exec="\/home\/o\\"neill\/\\\$HOME\/\\`app\\`\\\\\\\\v\/OpenWhispr" --hidden$/m
+    const execPath = '/home/o"neill/$HOME/`app`\\v/100%/OpenWhispr';
+    const contents = buildDesktopFileContents(execPath, null);
+    const value = contents.match(/^Exec=(.*)$/m)[1];
+    assert.equal(
+      value,
+      String.raw`"/home/o\\"neill/\\$HOME/\\` +
+        "`app" +
+        String.raw`\\` +
+        "`" +
+        String.raw`\\\\v/100%%/OpenWhispr" --hidden`
     );
+
+    // Read it back the way a launcher does: string rule, quoting rule, field codes.
+    const unescaped = value.replace(/\\(.)/g, "$1");
+    const quoted = unescaped.match(/^"((?:\\.|[^"\\])*)" --hidden$/)[1];
+    assert.equal(quoted.replace(/\\(.)/g, "$1").replace(/%%/g, "%"), execPath);
   })
 );
 

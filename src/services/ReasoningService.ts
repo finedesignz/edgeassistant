@@ -52,7 +52,7 @@ import {
 import type { InferenceScope } from "../config/inferenceScopes";
 import { enterpriseProvider } from "./ai/inferenceProviders/enterprise";
 import { PROVIDER_REGISTRY, type ProviderContext } from "./ai/inferenceProviders";
-import { cleanupKeySource, type CleanupKeySource } from "./cleanupAuth";
+import { customEndpointKey } from "./customEndpointKey";
 import { isTitaniumServiceUrl } from "../helpers/titanium/titaniumHosts";
 import { DEFAULT_STT, TITANIUM } from "../config/forkRuntime";
 import {
@@ -355,8 +355,8 @@ class ReasoningService extends BaseReasoningService {
   constructor() {
     super();
     this.providerContext = {
-      getApiKey: (provider: string) =>
-        this.getApiKey(provider as Parameters<ReasoningService["getApiKey"]>[0]),
+      getApiKey: (provider: string, requestUrl?: string) =>
+        this.getApiKey(provider as Parameters<ReasoningService["getApiKey"]>[0], requestUrl),
       getSystemPrompt: this.getSystemPrompt.bind(this),
       getCustomDictionary: this.getCustomDictionary.bind(this),
       getPreferredLanguage: this.getPreferredLanguage.bind(this),
@@ -423,17 +423,11 @@ class ReasoningService extends BaseReasoningService {
     };
   }
 
-  private cleanupKeySourceFor(storedKey: string, baseUrl: string | undefined): CleanupKeySource {
-    return cleanupKeySource({
-      storedKey,
-      baseUrl,
-      isTitaniumService: isTitaniumServiceUrl(baseUrl, { DEFAULT_STT, TITANIUM }),
-    });
-  }
-
   private async getApiKey(
     provider:
-      "openai" | "anthropic" | "gemini" | "groq" | "tinfoil" | "custom" | "openrouter" | "corti"
+      "openai" | "anthropic" | "gemini" | "groq" | "tinfoil" | "custom" | "openrouter" | "corti",
+    // Where the request goes, when that is not the Custom cleanup endpoint.
+    requestUrl: string | undefined = getSettings().cleanupCloudBaseUrl
   ): Promise<string> {
     if (provider === "custom") {
       await waitForSecretPublication("cleanupCustomApiKey");
@@ -452,20 +446,7 @@ class ReasoningService extends BaseReasoningService {
         keyLength: trimmedKey.length,
       });
 
-      // With no key of their own, a signed-in user reaches our server (and only
-      // our server) with their Titanium license. Never cached: signing in or out
-      // takes effect on the next request.
-      const { cleanupCloudBaseUrl } = getSettings();
-      if (this.cleanupKeySourceFor(trimmedKey, cleanupCloudBaseUrl) === "titanium") {
-        try {
-          return (await window.electronAPI?.getTitaniumServiceKey?.(cleanupCloudBaseUrl)) || "";
-        } catch (err) {
-          logger.logReasoning("TITANIUM_KEY_IPC_ERROR", { error: (err as Error)?.message });
-          return "";
-        }
-      }
-
-      return trimmedKey;
+      return customEndpointKey(requestUrl, trimmedKey);
     }
 
     await waitForSecretPublication(`${provider}ApiKey`);
@@ -521,7 +502,10 @@ class ReasoningService extends BaseReasoningService {
     const overrideKey = providerKey === "custom" ? config.customApiKey?.trim() || "" : "";
     const canFallBackToSharedKey =
       providerKey !== "custom" || canBorrowCleanupCustomKey(config.baseUrl);
-    const apiKey = overrideKey || (canFallBackToSharedKey ? await this.getApiKey(providerKey) : "");
+    const storedKey =
+      overrideKey || (canFallBackToSharedKey ? await this.getApiKey(providerKey) : "");
+    const apiKey =
+      providerKey === "custom" ? await customEndpointKey(config.baseUrl, storedKey) : storedKey;
     const baseURL =
       providerKey === "openrouter"
         ? API_ENDPOINTS.OPENROUTER_BASE
@@ -1025,7 +1009,7 @@ class ReasoningService extends BaseReasoningService {
     if (isLanChat) {
       const baseUrl = resolveSelfHostedOpenAIBase(route.baseUrl);
       endpoint = buildApiUrl(baseUrl, "/chat/completions");
-      apiKey = route.apiKey;
+      apiKey = await customEndpointKey(route.baseUrl, route.apiKey);
     } else if (isLocalProvider) {
       const port = await startLocalStreamServer(model, abortController, assertStreamAllowed);
       if (port === null) return;
@@ -1367,7 +1351,7 @@ class ReasoningService extends BaseReasoningService {
         // Enterprise SDKs and subscription CLIs run in the main process; the model
         // below proxies doStream over IPC, so no key or base URL is resolved here.
       } else if (isLanChat) {
-        apiKey = route.apiKey;
+        apiKey = await customEndpointKey(route.baseUrl, route.apiKey);
         baseURL = resolveSelfHostedOpenAIBase(route.baseUrl);
       } else if (isLocalProvider) {
         const port = await startLocalStreamServer(model, abortController, assertStreamAllowed);

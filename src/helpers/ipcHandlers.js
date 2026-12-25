@@ -655,6 +655,20 @@ const {
 const { scribeRequestFields, scribeWordsToSegments } = require("./scribeSegments");
 const { isTitaniumServiceUrl } = require("./titanium/titaniumHosts");
 const { customTranscriptionKeySource } = require("./transcriptionAuth");
+
+// Fork: the bearer for a Custom endpoint. On our own hosts the Titanium license is the only
+// one: a stored key may belong to an earlier endpoint, so it is never sent there.
+const customEndpointKey = (url, storedKey) => {
+  // An address saved without a scheme is contacted over https.
+  const address = String(url ?? "").trim();
+  const target = address.includes("://") ? address : `https://${address}`;
+  return customTranscriptionKeySource({
+    storedKey,
+    isTitaniumService: isTitaniumServiceUrl(target, forkConfig),
+  }) === "titanium"
+    ? titaniumServiceKeyFor(target) || ""
+    : storedKey;
+};
 const { listLocalTranscriptionModels } = require("./localTranscriptionModels");
 const { listLocalCleanupModels, cleanupLocalTranscript } = require("./localTranscriptCleanup");
 
@@ -3587,12 +3601,11 @@ class IPCHandlers {
       return testProviderConnection(config, proxyFetch, runPaidKeyCheck);
     };
     // Our own STT host authenticates with the Titanium license, which only this process
-    // holds. A keyless check of that host is refused even when signed in.
+    // holds, so the check uses what a dictation would send there.
     const withTitaniumCredential = (config) => {
       if (String(config?.provider || "").toLowerCase() !== "custom") return config;
-      if (typeof config?.apiKey === "string" && config.apiKey.trim()) return config;
-      const key = titaniumServiceKeyFor(config?.baseUrl);
-      return key ? { ...config, apiKey: key } : config;
+      const apiKey = customEndpointKey(config?.baseUrl, config?.apiKey);
+      return apiKey === config?.apiKey ? config : { ...config, apiKey };
     };
     handleRemoteProduct("test-provider-connection", (_event, rawConfig) => {
       const config = withTitaniumCredential(rawConfig);
@@ -8787,7 +8800,9 @@ class IPCHandlers {
     // (Hosted STT's).
     const selfHostedRequest = (surface, route) => {
       const key =
-        route?.auth.keyRef === "custom" ? this.environmentManager.getCustomTranscriptionKey() : "";
+        route?.auth.keyRef === "custom"
+          ? customEndpointKey(route.endpoint, this.environmentManager.getCustomTranscriptionKey())
+          : "";
       return selfHostedSttRequest(
         parseSelfHostedSttHeaders(this.environmentManager.getSelfHostedSttHeaders())[surface],
         key ? { Authorization: `Bearer ${key}` } : {}
@@ -12607,8 +12622,7 @@ class IPCHandlers {
               : provider === "xai"
                 ? this.environmentManager.getXaiKey()
                 : route.auth.keyRef === "custom"
-                  ? this.environmentManager.getCustomTranscriptionKey() ||
-                    titaniumServiceKeyFor(endpoint)
+                  ? customEndpointKey(endpoint, this.environmentManager.getCustomTranscriptionKey())
                   : route.auth.keyRef === "groq"
                     ? this.environmentManager.getGroqKey()
                     : route.auth.keyRef === "openrouter"
@@ -17373,9 +17387,10 @@ class IPCHandlers {
               });
             } else {
               await streaming.connect({
-                apiKey:
-                  this.environmentManager.getCustomTranscriptionKey() ||
-                  titaniumServiceKeyFor(options.baseUrl),
+                apiKey: customEndpointKey(
+                  options.baseUrl,
+                  this.environmentManager.getCustomTranscriptionKey()
+                ),
                 headers:
                   options.transcriptionMode === "self-hosted"
                     ? selfHostedRequest("dictation").headers
@@ -20833,13 +20848,7 @@ class IPCHandlers {
             // Titanium license (titaniumServiceKeyFor checks the host).
             // On our own hosts the license wins and a stored custom key is never sent.
             const authKey =
-              route.provider === "custom" &&
-              customTranscriptionKeySource({
-                storedKey: apiKey,
-                isTitaniumService: isTitaniumServiceUrl(transcriptionUrl, forkConfig),
-              }) === "titanium"
-                ? titaniumServiceKeyFor(transcriptionUrl)
-                : apiKey;
+              route.provider === "custom" ? customEndpointKey(transcriptionUrl, apiKey) : apiKey;
             // Mistral authenticates with x-api-key, not Bearer.
             const headers = authKey
               ? route.provider === "mistral"

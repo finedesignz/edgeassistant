@@ -193,7 +193,7 @@ test(
     const cases = [
       ["/home/u/My Apps/OpenWhispr.AppImage", '"/home/u/My Apps/OpenWhispr.AppImage" %U'],
       ["/home/u/100%/OpenWhispr", "/home/u/100%%/OpenWhispr %U"],
-      ['/home/u/"$HOME"/x', '"/home/u/\\"\\$HOME\\"/x" %U'],
+      ['/home/u/"$HOME"/x', '"/home/u/\\\\"\\\\$HOME\\\\"/x" %U'],
     ];
 
     for (const [appImage, expected] of cases) {

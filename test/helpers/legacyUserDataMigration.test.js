@@ -146,3 +146,90 @@ test("a failed copy is retried on the next launch, setting the fresh profile asi
   });
   assert.deepEqual(third, { migrated: false, reason: "target_exists" });
 });
+
+// One failed copy, then a launch that made the profile now in use.
+function profileAfterFailedCopy() {
+  const appData = tmpAppData();
+  const legacy = path.join(appData, "OpenWhispr");
+  const target = path.join(appData, "Titanium Whisper");
+  write(path.join(legacy, ".env"), "A=1\n");
+  write(path.join(target, ".env"), "MINE=1\n");
+  write(`${target}.migration-pending`, "{}");
+  const launch = (fsImpl = fs) =>
+    migrateLegacyUserData({
+      appDataDir: appData,
+      targetDir: target,
+      legacyNames: ["OpenWhispr"],
+      fsImpl,
+    });
+  const assertKept = () => {
+    assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "MINE=1\n");
+    assert.deepEqual(
+      fs.readdirSync(appData).filter((name) => /unmigrated|migrating/.test(name)),
+      []
+    );
+  };
+  return { legacy, target, launch, assertKept };
+}
+
+test("a retry that fails again keeps the profile in use", () => {
+  const { launch, assertKept } = profileAfterFailedCopy();
+  const result = launch({
+    ...fs,
+    cpSync: () => {
+      throw new Error("disk full");
+    },
+  });
+  assert.equal(result.reason, "copy_failed");
+  assertKept();
+});
+
+test("a retry whose last rename fails puts the profile in use back", () => {
+  const { launch, assertKept } = profileAfterFailedCopy();
+  const result = launch({
+    ...fs,
+    renameSync: (from, to) => {
+      if (from.endsWith(".migrating")) throw new Error("EPERM");
+      fs.renameSync(from, to);
+    },
+  });
+  assert.equal(result.reason, "copy_failed");
+  assertKept();
+});
+
+test("a retry with no legacy folder left keeps the profile in use", () => {
+  const { legacy, target, launch, assertKept } = profileAfterFailedCopy();
+  fs.rmSync(legacy, { recursive: true });
+  assert.equal(launch().reason, "no_legacy");
+  assertKept();
+  assert.ok(!fs.existsSync(`${target}.migration-pending`), "nothing left to retry");
+});
+
+test("a legacy folder that cannot be read right now stays queued for the next launch", () => {
+  const { target, launch, assertKept } = profileAfterFailedCopy();
+  launch({
+    ...fs,
+    statSync: () => {
+      throw Object.assign(new Error("locked"), { code: "EACCES" });
+    },
+  });
+  assertKept();
+  assert.equal(launch().migrated, true);
+  assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
+});
+
+test("a legacy folder that cannot be read on the first launch is tried again", () => {
+  const { target, launch } = profileAfterFailedCopy();
+  fs.rmSync(target, { recursive: true });
+  fs.rmSync(`${target}.migration-pending`);
+  const first = launch({
+    ...fs,
+    statSync: () => {
+      throw Object.assign(new Error("locked"), { code: "EACCES" });
+    },
+  });
+  assert.equal(first.reason, "copy_failed");
+  write(path.join(target, ".env"), "FRESH=1\n");
+  assert.equal(launch().migrated, true);
+  assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
+});

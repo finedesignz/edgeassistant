@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { HIDDEN_LAUNCH_FLAG } = require("./autoStartPolicy");
+const { BRAND_NAME } = require("../config/forkConfig");
 
 const DESKTOP_ENTRY_GROUP = "[Desktop Entry]";
 
@@ -90,26 +91,27 @@ function ensureIconInstalled() {
 }
 
 // Exec goes through two unescaping passes: the desktop-entry string rule runs
-// first, then the argument-quoting rule. Reserved characters need a single
-// backslash for the quoting rule, but a literal backslash needs four, since the
-// string rule collapses each pair into one before quoting is applied.
+// first, then the argument-quoting rule. The string rule collapses each pair of
+// backslashes into one, so a reserved character needs two in the file and a
+// literal backslash needs four.
 function quoteExecPath(execPath) {
-  const escaped = execPath.replace(/\\/g, "\\\\\\\\").replace(/(["`$])/g, "\\$1");
+  const escaped = execPath.replace(/\\/g, "\\\\\\\\").replace(/(["`$])/g, "\\\\$1");
   return `"${escaped}"`;
 }
 
 // A session launch goes straight to the tray, so the entry carries the same flag
 // the Windows login item passes. syncAutostartEntry() compares against this, not
 // against the bare path, or every launch would look stale and rewrite the file.
+// A bare % would start a field code.
 function buildExecValue(execPath) {
-  return `${quoteExecPath(execPath)} ${HIDDEN_LAUNCH_FLAG}`;
+  return `${quoteExecPath(execPath.replace(/%/g, "%%"))} ${HIDDEN_LAUNCH_FLAG}`;
 }
 
 function buildDesktopFileContents(execPath, iconName) {
   return [
     DESKTOP_ENTRY_GROUP,
     "Type=Application",
-    "Name=OpenWhispr",
+    `Name=${BRAND_NAME}`,
     "Comment=Voice dictation and AI agent",
     `Exec=${buildExecValue(execPath)}`,
     iconName ? `Icon=${iconName}` : null,

@@ -404,6 +404,41 @@ test("retry: Azure custom endpoints get deployment URLs and api-key auth", async
   assert.equal(fetches[0].init.headers.Authorization, undefined);
 });
 
+test("retry: our own server gets the license, never a key saved for another one", async (t) => {
+  const { _setSessionForTest } = require("../../src/helpers/titanium/titaniumIpc");
+  t.after(() => _setSessionForTest(null));
+  const { baseUrl } = require("../../src/config/fork.config.json").DEFAULT_STT;
+  const settings = {
+    cloudTranscriptionProvider: "custom",
+    cloudTranscriptionMode: "byok",
+    transcriptionMode: "providers",
+    cloudTranscriptionBaseUrl: baseUrl,
+    cloudTranscriptionModel: "parakeet-unified-en-0.6b",
+  };
+
+  fetches.length = 0;
+  _setSessionForTest({ getLicenseKey: () => "key/license.sig" });
+  await invoke(settings);
+  assert.equal(fetches[0].url, `${baseUrl}/audio/transcriptions`);
+  assert.equal(fetches[0].init.headers.Authorization, "Bearer key/license.sig");
+
+  fetches.length = 0;
+  _setSessionForTest(null);
+  await invoke(settings);
+  assert.ok(!JSON.stringify(fetches.map((f) => f.init.headers)).includes("ck-custom"));
+
+  // The same server entered as a self-hosted one.
+  fetches.length = 0;
+  _setSessionForTest({ getLicenseKey: () => "key/license.sig" });
+  await invoke({
+    ...settings,
+    transcriptionMode: "self-hosted",
+    remoteTranscriptionUrl: baseUrl,
+    remoteTranscriptionModel: "orukeet-v0.1.0",
+  });
+  assert.equal(new Headers(fetches[0].init.headers).get("authorization"), "Bearer key/license.sig");
+});
+
 test("retry: plain custom endpoints use Bearer auth at the configured URL", async () => {
   fetches.length = 0;
   const result = await invoke({
