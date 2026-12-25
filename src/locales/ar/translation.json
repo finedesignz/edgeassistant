@@ -6496,7 +6496,7 @@
         },
         "switchedTitanium": {
           "title": "سحابة {{brand}}",
-          "description": "استخدام النسخ السحابي من {{brand}}."
+          "description": "يستخدم الإملاء وتسجيل الملاحظات ورفع الملفات الصوتية الآن سحابة {{brand}}."
         }
       },
       "gpuDevice": {
