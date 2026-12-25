@@ -92,17 +92,18 @@ class SttApiStreaming {
         }
       };
 
-      const connectionTimeout = setTimeout(
-        () => settle(new Error("stt-api stream connection timeout")),
-        CONNECT_TIMEOUT_MS
-      );
-      this.connectionTimeout = connectionTimeout;
-
       const protocols = this.segmentsMode ? [STT_API_SEGMENTS_SUBPROTOCOL] : [];
       const socket = new WebSocket(url, protocols, {
         headers: { Authorization: `Bearer ${key}` },
       });
       this.ws = socket;
+
+      // Armed after the socket exists: the constructor throws on a key it cannot send.
+      const connectionTimeout = setTimeout(
+        () => settle(new Error("stt-api stream connection timeout")),
+        CONNECT_TIMEOUT_MS
+      );
+      this.connectionTimeout = connectionTimeout;
 
       socket.on("open", () => {
         // Cancelled (cleanup ran) while the handshake was in flight: never arm a keep-alive.

@@ -32,6 +32,12 @@ test("a universal macOS build keeps both macOS prebuilds", (t) => {
   assert.deepEqual(list(), ["darwin-arm64", "darwin-x64"]);
 });
 
+test("anything that is not a platform's prebuild is left alone", (t) => {
+  const { dir, list } = makeModulesDir(t, ["darwin-x64", "win32-x64", "shared"]);
+  assert.equal(stripNodePtyPrebuilds(dir, "win32", "x64"), 1);
+  assert.deepEqual(list(), ["shared", "win32-x64"]);
+});
+
 test("a build without node-pty is left alone", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "afterpack-pty-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -62,26 +62,28 @@ function migrateLegacyUserData({
 }) {
   if (!appDataDir || !targetDir) return { migrated: false, reason: "no_paths" };
   const pendingFlag = `${targetDir}${PENDING_SUFFIX}`;
-  if (fsImpl.existsSync(targetDir)) {
-    // A previous launch's copy failed and the app then started with a fresh profile.
-    // Retry: set that fresh profile aside (never delete it) and migrate again.
-    if (!fsImpl.existsSync(pendingFlag) || fsImpl.existsSync(path.join(targetDir, MARKER))) {
-      return { migrated: false, reason: "target_exists" };
-    }
-    try {
-      fsImpl.renameSync(targetDir, `${targetDir}.unmigrated-${now().getTime()}`);
-    } catch (error) {
-      return { migrated: false, reason: "copy_failed", error: error?.message };
-    }
+  // A previous launch's copy failed and the app then started with a fresh profile: retry.
+  const isRetry = fsImpl.existsSync(targetDir);
+  if (
+    isRetry &&
+    (!fsImpl.existsSync(pendingFlag) || fsImpl.existsSync(path.join(targetDir, MARKER)))
+  ) {
+    return { migrated: false, reason: "target_exists" };
   }
 
   const legacy = newestLegacyDir(appDataDir, legacyNames, fsImpl);
-  if (!legacy) return { migrated: false, reason: "no_legacy" };
+  if (!legacy) {
+    try {
+      fsImpl.rmSync(pendingFlag, { force: true });
+    } catch {}
+    return { migrated: false, reason: "no_legacy" };
+  }
   if (path.resolve(legacy.dir) === path.resolve(targetDir)) {
     return { migrated: false, reason: "same_dir" };
   }
 
   const staging = `${targetDir}.migrating`;
+  let setAside = null;
   try {
     fsImpl.rmSync(staging, { recursive: true, force: true });
     fsImpl.cpSync(legacy.dir, staging, {
@@ -95,12 +97,23 @@ function migrateLegacyUserData({
       JSON.stringify({ from: legacy.dir, at: now().toISOString() }, null, 2)
     );
     // Rename last, so a crash mid-copy never leaves a half-migrated profile in place.
+    // The profile in use is set aside (never deleted) only once its replacement is ready.
+    if (isRetry) {
+      const aside = `${targetDir}.unmigrated-${now().getTime()}`;
+      fsImpl.renameSync(targetDir, aside);
+      setAside = aside;
+    }
     fsImpl.renameSync(staging, targetDir);
     try {
       fsImpl.rmSync(pendingFlag, { force: true });
     } catch {}
     return { migrated: true, from: legacy.dir };
   } catch (error) {
+    if (setAside) {
+      try {
+        fsImpl.renameSync(setAside, targetDir);
+      } catch {}
+    }
     try {
       fsImpl.rmSync(staging, { recursive: true, force: true });
     } catch {}

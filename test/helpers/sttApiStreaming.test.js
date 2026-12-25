@@ -338,6 +338,21 @@ test("cancelling while the handshake is in flight rejects the connect and arms n
   }
 });
 
+test("a key the socket refuses to send rejects the connect and leaves no timer behind", async () => {
+  const server = await startMockServer();
+  const client = new SttApiStreaming();
+
+  try {
+    // An illegal header character makes the WebSocket constructor itself throw.
+    await assert.rejects(client.connect({ baseUrl: server.baseUrl, token: "bad\nkey" }));
+    assert.equal(client.connectionTimeout, null);
+    assert.equal(client.ws, null);
+  } finally {
+    client.cleanup();
+    await server.close();
+  }
+});
+
 test("a frame still in flight when the stream is dropped reaches nobody", async () => {
   let serverSocket;
   const server = await startMockServer({

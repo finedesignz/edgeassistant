@@ -10,7 +10,9 @@ function stripNodePtyPrebuilds(unpackedModulesDir, platform, archName) {
 
   const archs = archName === "universal" ? ["arm64", "x64"] : [archName];
   const keep = new Set(archs.map((arch) => `${platform}-${arch}`));
-  const stale = fs.readdirSync(prebuildsDir).filter((name) => !keep.has(name));
+  const stale = fs
+    .readdirSync(prebuildsDir)
+    .filter((name) => /^(darwin|linux|win32)-/.test(name) && !keep.has(name));
   for (const name of stale) {
     fs.rmSync(path.join(prebuildsDir, name), { recursive: true, force: true });
   }
