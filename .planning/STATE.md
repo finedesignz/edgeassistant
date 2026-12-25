@@ -32,6 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 - Phase 6 production proof (2026-11-20, https://stt.titaniumlabs.us, Coolify deploy xgi4idzkb1hny6prghtlazeb): `/healthz` 200, `verify-stream-segments` PASS, `verify-chat-completions` PASS, web search 200, OAuth relay 302 (valid state) / 400 (malformed). See `phases/06-hosted-services/06-04-SUMMARY.md`.
 - Phase 8 (LLM subscription connect) merged with caveats: 08-04 partial, see `phases/08-llm-subscription-connect/08-VERIFICATION.md` UNVERIFIED list.
 - Release: v1.10.5 signed DRAFT on `finedesignz/edgeassistant`.
+- Upstream: synced to v1.11.0 (2026-12-24). Upstream is at v1.12.8; the rest is synced one release per PR, each as a merge commit. Commits in each step / files that conflict with the fork so far: v1.12.0 337/57, v1.12.1 96/63, v1.12.2 16/63, v1.12.5 115/72, v1.12.6 67/83, v1.12.7 58/86, v1.12.8 115/87.
 - stt-api prod fix kept: `limits_memory` 4096m (was 256m below the 2048m reservation).
 
 ## Open gaps

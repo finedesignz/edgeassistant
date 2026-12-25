@@ -78,12 +78,7 @@ interface UpsellBarProps {
 }
 
 /** Shown under a section's header when the user's plan doesn't include it. */
-export function UpsellBar({
-  message,
-  onUpgrade,
-  actionLabel,
-  icon,
-}: UpsellBarProps): ReactElement {
+export function UpsellBar({ message, onUpgrade, actionLabel, icon }: UpsellBarProps): ReactElement {
   const { t } = useTranslation();
   return (
     <div

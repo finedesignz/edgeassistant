@@ -16,6 +16,7 @@ const {
   contentHash,
 } = require("./skillFormat");
 const { readSkillArchive, isSafeArchivePath, hasClashingPaths } = require("./skillArchive");
+const { BRAND_NAME } = require("../../config/forkConfig");
 
 const ARCHIVE_EXTENSIONS = new Set([".zip", ".skill"]);
 const FINDER_JUNK = ".DS_Store";
@@ -171,7 +172,9 @@ function sizeProblem(files) {
 }
 
 function readBuiltin(name) {
-  const markdown = fs.readFileSync(path.join(BUILTIN_DIR, name, "SKILL.md"), "utf8");
+  const markdown = fs
+    .readFileSync(path.join(BUILTIN_DIR, name, "SKILL.md"), "utf8")
+    .replaceAll("OpenWhispr", BRAND_NAME);
   const { data, body } = parseSkillMarkdown(markdown);
   return { name, displayName: displayNameFor(name, data?.metadata), body, files: [] };
 }

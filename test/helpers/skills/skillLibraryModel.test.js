@@ -36,6 +36,7 @@ test("the built-in creator is readable but never listed", (t) => {
   const creator = library.readForModel({ name: "skill-creator", builtin: true });
 
   assert.equal(creator.name, "skill-creator");
+  assert.doesNotMatch(JSON.stringify(creator), /OpenWhispr/);
   assert.equal(creator.displayName, "Skill creator");
   assert.match(creator.body, /^# Skill creator\n/);
   assert.match(creator.body, /propose_skill/);
