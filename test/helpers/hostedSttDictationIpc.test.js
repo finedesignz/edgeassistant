@@ -1022,3 +1022,30 @@ test("self-hosted Orukeet: a warm custom socket is not reused once headers apply
   assert.equal(requests.length, 2);
   assert.equal(requests[1].headers["x-api-key"], "self-hosted-only");
 });
+
+test("live dictation to our own server uses the license, never a key saved for another one", async (t) => {
+  const { _setSessionForTest } = require("../../src/helpers/titanium/titaniumIpc");
+  const ours = require("../../src/config/fork.config.json").DEFAULT_STT.baseUrl;
+  await handlers.get("dictation-realtime-stop")();
+  target.environmentManager = { getCustomTranscriptionKey: () => "sk-other" };
+  t.after(async () => {
+    _setSessionForTest(null);
+    delete target.environmentManager;
+    await handlers.get("dictation-realtime-stop")();
+  });
+  const keys = [];
+  t.mock.method(HostedSttStreaming.prototype, "connect", async ({ apiKey }) => {
+    keys.push(apiKey);
+  });
+  const start = async (baseUrl) => {
+    await handlers.get("dictation-realtime-start")(event, { ...selfHostedOptions, baseUrl });
+    await handlers.get("dictation-realtime-stop")();
+  };
+
+  _setSessionForTest({ getLicenseKey: () => "key/license.sig" });
+  await start(ours);
+  await start("https://stt.example.test/v1");
+  _setSessionForTest(null);
+  await start(ours);
+  assert.deepEqual(keys, ["key/license.sig", "sk-other", ""]);
+});

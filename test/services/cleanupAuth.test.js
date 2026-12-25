@@ -50,13 +50,14 @@ test("no stored key on a foreign or empty endpoint sends no key of ours", async 
 // signed-out user on our server must get raw text without a failing request.
 const OUR_CLEANUP_URL = `${fork.DEFAULT_STT.baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
-async function loadReasoningService(t, { baseUrl = OUR_CLEANUP_URL, electronAPI }) {
+async function loadReasoningService(t, { baseUrl = OUR_CLEANUP_URL, electronAPI, storage = {} }) {
   installBrowserGlobals(t, {
     initialStorage: {
       cleanupMode: "providers",
       cleanupCloudMode: "byok",
       cleanupProvider: "custom",
       cleanupCloudBaseUrl: baseUrl,
+      ...storage,
     },
     window: { electronAPI },
   });
@@ -142,6 +143,69 @@ test("a Custom endpoint that is not ours never gets the license and stays availa
   assert.equal(await reasoningService.isAvailable(), true);
   assert.equal(await reasoningService.getApiKey("custom"), "");
   assert.equal(licenseRequested, false);
+});
+
+// The key follows the address the request goes to, whichever scope or mode sends it.
+async function requestsFrom(t, storage, run) {
+  const reasoningService = await loadReasoningService(t, {
+    storage,
+    electronAPI: {
+      getCleanupCustomKey: async () => storage.cleanupKey || "",
+      getTitaniumServiceKey: async (url) =>
+        new URL(url).hostname === new URL(OUR_CLEANUP_URL).hostname ? "license/key.sig" : null,
+    },
+  });
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    // The server-type probe of /models carries no key at all.
+    if (!String(url).endsWith("/models")) {
+      sent.push([new URL(String(url)).hostname, new Headers(init?.headers).get("authorization")]);
+    }
+    return Response.json({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
+  });
+  await run(reasoningService);
+  assert.ok(sent.length > 0);
+  return sent;
+}
+
+test("self-hosted cleanup never carries the license to the user's own server", async (t) => {
+  const sent = await requestsFrom(
+    t,
+    {
+      cleanupMode: "self-hosted",
+      cleanupRemoteUrl: "https://llm.example.invalid/v1",
+      cleanupKey: "sk-mine",
+    },
+    (service) => service.processText("hello there", "m", null, {})
+  );
+  for (const request of sent) assert.deepEqual(request, ["llm.example.invalid", "Bearer sk-mine"]);
+});
+
+test("a key saved for another endpoint never goes to our server from any scope", async (t) => {
+  const ours = new URL(OUR_CLEANUP_URL).hostname;
+  const scope = { customApiKey: "sk-other", systemPrompt: "x", inferenceScope: "noteFormatting" };
+  const sent = await requestsFrom(t, {}, async (service) => {
+    await service.processText("hello there", "m", null, {
+      ...scope,
+      provider: "custom",
+      baseUrl: OUR_CLEANUP_URL,
+    });
+    await service.processText("hello there", "m", null, { ...scope, lanUrl: OUR_CLEANUP_URL });
+    const access = await service.resolveByokAccess("custom", {
+      baseUrl: OUR_CLEANUP_URL,
+      customApiKey: "sk-other",
+    });
+    assert.equal(access.apiKey, "license/key.sig");
+    for await (const chunk of service.processTextStreamingAI(
+      [{ role: "user", content: "hi" }],
+      "m",
+      "custom",
+      { ...scope, lanUrl: OUR_CLEANUP_URL }
+    )) {
+      if (chunk.type === "done") break;
+    }
+  });
+  for (const request of sent) assert.deepEqual(request, [ours, "Bearer license/key.sig"]);
 });
 
 test("seeding policy: only a signed-in user who never configured cleanup and has no BYOK key", async () => {

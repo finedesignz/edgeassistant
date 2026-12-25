@@ -426,6 +426,17 @@ test("retry: our own server gets the license, never a key saved for another one"
   _setSessionForTest(null);
   await invoke(settings);
   assert.ok(!JSON.stringify(fetches.map((f) => f.init.headers)).includes("ck-custom"));
+
+  // The same server entered as a self-hosted one.
+  fetches.length = 0;
+  _setSessionForTest({ getLicenseKey: () => "key/license.sig" });
+  await invoke({
+    ...settings,
+    transcriptionMode: "self-hosted",
+    remoteTranscriptionUrl: baseUrl,
+    remoteTranscriptionModel: "orukeet-v0.1.0",
+  });
+  assert.equal(new Headers(fetches[0].init.headers).get("authorization"), "Bearer key/license.sig");
 });
 
 test("retry: plain custom endpoints use Bearer auth at the configured URL", async () => {

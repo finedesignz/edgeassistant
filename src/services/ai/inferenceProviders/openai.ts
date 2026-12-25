@@ -11,6 +11,7 @@ import { getSettings } from "../../../stores/settingsStore";
 import { withRetry, createApiRetryStrategy } from "../../../utils/retry";
 import logger from "../../../utils/logger";
 import { canBorrowCleanupCustomKey, resolveConfiguredOpenAIBase } from "../openaiBase";
+import { customEndpointKey } from "../../customEndpointKey";
 import {
   applyChatCompletionsParams,
   emptyOutputError,
@@ -184,11 +185,14 @@ export const openaiProvider: InferenceProvider = {
 
     const overrideKey = isCustomProvider ? config.customApiKey?.trim() : "";
     const canFallBackToSharedKey = !isCustomProvider || canBorrowCleanupCustomKey(config.baseUrl);
-    const apiKey =
+    const storedKey =
       overrideKey ||
       (canFallBackToSharedKey
         ? await ctx.getApiKey(isCustomProvider ? "custom" : isOpenRouter ? "openrouter" : "openai")
         : "");
+    const apiKey = isCustomProvider
+      ? await customEndpointKey(config.baseUrl, storedKey)
+      : storedKey;
 
     if (isRequestCancelled(config.requestId)) throw requestCancelledError();
     logger.logReasoning("OPENAI_API_KEY", {

@@ -253,6 +253,11 @@ test("a check of our own server uses the license, never a key saved for another 
     await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-other-server" }),
     "key/license.sig"
   );
+  const noScheme = OUR_STT.replace("https://", "");
+  assert.equal(
+    await check({ provider: "custom", baseUrl: noScheme, apiKey: "sk-other-server" }),
+    "key/license.sig"
+  );
   titaniumLicense = null;
   assert.equal(await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-signed-out" }), "");
   assert.equal(

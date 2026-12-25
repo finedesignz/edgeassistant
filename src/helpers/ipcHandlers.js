@@ -658,13 +658,17 @@ const { customTranscriptionKeySource } = require("./transcriptionAuth");
 
 // Fork: the bearer for a Custom endpoint. On our own hosts the Titanium license is the only
 // one: a stored key may belong to an earlier endpoint, so it is never sent there.
-const customEndpointKey = (url, storedKey) =>
-  customTranscriptionKeySource({
+const customEndpointKey = (url, storedKey) => {
+  // An address saved without a scheme is contacted over https.
+  const address = String(url ?? "").trim();
+  const target = address.includes("://") ? address : `https://${address}`;
+  return customTranscriptionKeySource({
     storedKey,
-    isTitaniumService: isTitaniumServiceUrl(url, forkConfig),
+    isTitaniumService: isTitaniumServiceUrl(target, forkConfig),
   }) === "titanium"
-    ? titaniumServiceKeyFor(url) || ""
+    ? titaniumServiceKeyFor(target) || ""
     : storedKey;
+};
 const { listLocalTranscriptionModels } = require("./localTranscriptionModels");
 const { listLocalCleanupModels, cleanupLocalTranscript } = require("./localTranscriptCleanup");
 
@@ -8796,7 +8800,9 @@ class IPCHandlers {
     // (Hosted STT's).
     const selfHostedRequest = (surface, route) => {
       const key =
-        route?.auth.keyRef === "custom" ? this.environmentManager.getCustomTranscriptionKey() : "";
+        route?.auth.keyRef === "custom"
+          ? customEndpointKey(route.endpoint, this.environmentManager.getCustomTranscriptionKey())
+          : "";
       return selfHostedSttRequest(
         parseSelfHostedSttHeaders(this.environmentManager.getSelfHostedSttHeaders())[surface],
         key ? { Authorization: `Bearer ${key}` } : {}

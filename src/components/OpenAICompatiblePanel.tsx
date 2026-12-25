@@ -13,6 +13,7 @@ import ModelCardList from "./ui/ModelCardList";
 import SearchableModelList, { MODEL_SEARCH_THRESHOLD } from "./ui/SearchableModelList";
 import { buildApiUrl, getModelListBaseCandidates, normalizeBaseUrl } from "../config/constants";
 import { isSecureHttpEndpoint } from "../utils/urlUtils";
+import { customEndpointKey } from "../services/customEndpointKey";
 import { GetApiKeyLink } from "./ui/GetApiKeyLink";
 import { ConnectionCheckAnnouncer } from "./ui/ConnectionCheckAnnouncer";
 import { ProviderCheckField } from "./ui/ProviderCheckField";
@@ -206,8 +207,9 @@ export default function OpenAICompatiblePanel({
 
       try {
         const headers: Record<string, string> = {};
-        if (committedKey) {
-          headers.Authorization = `Bearer ${committedKey}`;
+        const key = await customEndpointKey(normalized, committedKey);
+        if (key) {
+          headers.Authorization = `Bearer ${key}`;
         }
 
         const fetchModelOptions = async (base: string): Promise<ModelOption[]> => {
