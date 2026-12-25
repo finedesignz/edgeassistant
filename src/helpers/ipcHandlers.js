@@ -831,7 +831,13 @@ function cancelWindowRequests(registry) {
 function abortDisallowedRequests(handlers, snapshot, remoteStopped = false) {
   const allowed = (channel, args, accountId = snapshot.accountId) =>
     runningOperationAllowed(snapshot, accountId, app.getVersion(), channel, args);
-  if (!allowed("start-dictation-preview")) handlers._stopLocalDictationPreview?.();
+  const previewArgs = [{ provider: handlers._dictationPreviewProvider?.() ?? null }];
+  // Fork: the preview from our own transcription server leaves the device.
+  if (
+    (remoteStopped && previewArgs[0].provider === "stt-api") ||
+    !allowed("start-dictation-preview", previewArgs)
+  )
+    handlers._stopLocalDictationPreview?.();
   for (const [controller, operation] of handlers._productRequests ?? []) {
     if (
       (remoteStopped && operation.remote) ||
@@ -1126,7 +1132,10 @@ class IPCHandlers {
         this.refreshEffectivePolicy?.(undefined, { held: true }) ?? { success: false },
       getIdentity: () => tokenStore.getState().generation,
       getAppVersion: () => app.getVersion(),
+      // Fork: without the hosted cloud every verdict is a guest's, even while notes from an
+      // older OpenWhispr install keep their account scope.
       isSnapshotCurrent: (snapshot) =>
+        !forkConfig.CLOUD_ENABLED ||
         snapshot?.accountId === undefined ||
         snapshot.accountId === this.databaseManager.activeAccountId,
       onChange: () => {
@@ -11415,6 +11424,7 @@ class IPCHandlers {
       dictationPreviewDisplay = true;
     };
 
+    this._dictationPreviewProvider = () => dictationPreviewProvider;
     this._stopLocalDictationPreview = () => {
       if (!dictationPreviewMode) return;
       resetDictationPreviewState();

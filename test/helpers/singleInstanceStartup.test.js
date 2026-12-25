@@ -32,6 +32,8 @@ function runStartup({ lockAvailable, hidden }) {
     http: {},
     tls: { getCACertificates: () => [] },
     dotenv: { config: () => ({}) },
+    "./src/config/forkConfig": require("../../src/config/forkConfig"),
+    "./src/helpers/legacyUserDataMigration": { migrateLegacyUserData: () => ({}) },
     "./src/helpers/xwayland": {
       XWAYLAND_FLAG: "--ozone-platform=x11",
       shouldForceXWayland: () => false,

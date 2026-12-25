@@ -10,6 +10,7 @@ import {
   registryData as modelRegistryData,
 } from "../models/registryData.js";
 import { isUploadOnlyTranscriptionModel } from "../models/appTranscriptionProviders.js";
+import { LLM_CLI_PROVIDERS } from "../helpers/llmCliProviders.js";
 
 export type PolicyStatus = "idle" | "loading" | "managed" | "unmanaged" | "error";
 
@@ -31,6 +32,7 @@ const KNOWN_BYOK_PROVIDER_IDS: Record<PolicyScope, ReadonlySet<string>> = {
   ]),
   llm: new Set([
     ...modelRegistryData.cloudProviders.map((provider) => provider.id),
+    ...LLM_CLI_PROVIDERS.map((provider) => provider.id),
     "custom",
     "openrouter",
   ]),

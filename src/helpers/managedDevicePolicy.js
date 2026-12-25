@@ -6,6 +6,7 @@ const { promisify } = require("node:util");
 const debugLogger = require("./debugLogger");
 const { isValidPolicyShape } = require("./policyValidation");
 const { registryData } = require("../models/registryData.js");
+const { LLM_CLI_PROVIDERS } = require("./llmCliProviders.js");
 
 const execute = promisify(execFile);
 const DEVICE_KEYS = ["Policy", "RequireSignIn", "DisableMeetingRecording"];
@@ -34,6 +35,7 @@ function defaultDevicePolicy() {
       allowedModes: [...MODES],
       allowedByokProviders: [
         ...registryData.cloudProviders.map((provider) => provider.id),
+        ...LLM_CLI_PROVIDERS.map((provider) => provider.id),
         "openrouter",
         "custom",
       ],

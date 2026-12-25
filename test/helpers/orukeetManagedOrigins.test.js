@@ -5,7 +5,8 @@ const { OrukeetStreaming } = require("../../src/helpers/orukeetStreaming");
 const { connectManagedOrukeet, validateSession } = require("../../src/helpers/orukeetCloudSession");
 const { ORUKEET_ASR_BASES, ORUKEET_PIPELINE_BASES } = require("../../src/helpers/orukeetProtocol");
 
-const ORIGINS = ["https://orukeet.gizmovoice.ai", "https://orukeet.openwhispr.com"];
+// The fork trusts only the origin its config names (none in a shipped build); forkEnv sets this one.
+const ORIGINS = ["https://orukeet.gizmovoice.ai"];
 const ASR_PATHS = ["", "/preview/language-routing"];
 const PIPELINE_PATHS = [
   "/preview/gemma12",
@@ -30,7 +31,7 @@ function grant(baseUrl, pipeline) {
 }
 
 // Managed credentials go only to these. A new destination has to be added here on purpose.
-test("the managed destinations are exactly the two origins' known routes", () => {
+test("the managed destinations are exactly the configured origin's known routes", () => {
   assert.deepEqual(
     ORUKEET_ASR_BASES,
     ORIGINS.flatMap((origin) => ASR_PATHS.map((path) => origin + path))
@@ -141,23 +142,23 @@ for (const origin of ORIGINS) {
 for (const pipeline of [false, true]) {
   test(`managed ${pipeline ? "cleanup" : "ASR"} rejects origin/path variants and cross-origin WebSockets`, () => {
     const path = pipeline ? "/regions/us-west1/gemma12" : "/preview/language-routing";
-    const base = "https://orukeet.openwhispr.com" + path;
+    const base = "https://orukeet.gizmovoice.ai" + path;
     const invalid = [
-      "http://orukeet.openwhispr.com" + path,
-      "https://orukeet.openwhispr.com.attacker.test" + path,
-      "https://attacker.test@orukeet.openwhispr.com" + path,
-      "https://orukeet.openwhispr.com@attacker.test" + path,
-      "https://orukeet.openwhispr.com:443" + path,
-      "https://ORUKEET.openwhispr.com" + path,
-      "https://orukeet.openwhispr.com." + path,
-      "https://orukeet%2eopenwhispr.com" + path,
+      "http://orukeet.gizmovoice.ai" + path,
+      "https://orukeet.gizmovoice.ai.attacker.test" + path,
+      "https://attacker.test@orukeet.gizmovoice.ai" + path,
+      "https://orukeet.gizmovoice.ai@attacker.test" + path,
+      "https://orukeet.gizmovoice.ai:443" + path,
+      "https://ORUKEET.gizmovoice.ai" + path,
+      "https://orukeet.gizmovoice.ai." + path,
+      "https://orukeet%2egizmovoice.ai" + path,
       base + "/",
       base + "?token=secret",
       base + "#fragment",
-      "https://orukeet.openwhispr.com/preview/../" + path,
-      "https://orukeet.openwhispr.com/preview%2Flanguage-routing",
-      "https://orukeet.openwhispr.com/regions/us-east1/gemma12",
-      "https://orukeet.openwhispr.com/regions/us-west1/gemma31",
+      "https://orukeet.gizmovoice.ai/preview/../" + path,
+      "https://orukeet.gizmovoice.ai/preview%2Flanguage-routing",
+      "https://orukeet.gizmovoice.ai/regions/us-east1/gemma12",
+      "https://orukeet.gizmovoice.ai/regions/us-west1/gemma31",
     ];
     for (const candidate of invalid) {
       assert.throws(
@@ -171,7 +172,7 @@ for (const pipeline of [false, true]) {
       for (const websocketUrl of [
         issued.websocketUrl.replace(
           origin.replace("https:", "wss:"),
-          ORIGINS.find((o) => o !== origin).replace("https:", "wss:")
+          "wss://orukeet.openwhispr.com"
         ),
         issued.websocketUrl + "?token=secret",
         issued.websocketUrl + "/",

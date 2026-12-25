@@ -137,6 +137,12 @@ function productOperationAllowed(snapshot, appVersion, channel, args = []) {
     mode === "local"
       ? rules.isModeAllowedByPolicy(state, "llm", "local")
       : rules.isLlmSelectionAllowed(state, { mode, provider });
+  // Fork: one route serves both a custom provider and a self-hosted server.
+  const ownServer = () =>
+    transcription({ mode: "providers", provider: "custom" }) ||
+    transcription({ mode: "self-hosted", provider: "" });
+  if (channel === "start-dictation-preview" && args?.[0]?.provider === "stt-api")
+    return ownServer();
   if (channel === "batch-transcription") return transcription(args[0]);
   if (["cloud-transcribe", "transcribe-audio-file-cloud"].includes(channel))
     return transcription({ mode: "openwhispr", provider: "" });
@@ -149,12 +155,7 @@ function productOperationAllowed(snapshot, appVersion, channel, args = []) {
     ].includes(channel)
   )
     return transcription({ mode: "local", provider: "" });
-  // Fork: one upload channel serves both a custom provider and a self-hosted server.
-  if (channel === "proxy-stt-upload")
-    return (
-      transcription({ mode: "providers", provider: "custom" }) ||
-      transcription({ mode: "self-hosted", provider: "" })
-    );
+  if (channel === "proxy-stt-upload") return ownServer();
   const proxy = /^proxy-(xai|mistral|corti|tinfoil|gemini)-transcription$/.exec(channel);
   if (proxy) return transcription({ mode: "providers", provider: proxy[1] });
   if (channel === "cloud-agent-stream-start")

@@ -61,3 +61,26 @@ test("the upload channel is refused only when neither route it serves is allowed
   assert.equal(allowed(["providers"], ["groq"]), false);
   assert.equal(allowed(["local"], []), false);
 });
+
+test("a device policy that says nothing about models leaves subscription CLI seats usable", async () => {
+  const snapshot = await manager(
+    normalizeDeviceValues({ DisableMeetingRecording: true })
+  ).getPolicy({});
+  const state = productPolicyState(snapshot, "99.0.0");
+  for (const provider of ["cli-codex", "cli-claude"])
+    assert.equal(rules.isLlmSelectionAllowed(state, { mode: "providers", provider }), true);
+});
+
+test("the live preview follows the route it streams to", () => {
+  const { policy } = normalizeDeviceValues({ DisableMeetingRecording: true });
+  const allowed = (allowedModes, provider) => {
+    const next = structuredClone(policy);
+    next.transcription.allowedModes = allowedModes;
+    const snapshot = { success: true, managed: true, status: "managed", policy: next };
+    return productOperationAllowed(snapshot, "99.0.0", "start-dictation-preview", [{ provider }]);
+  };
+  assert.equal(allowed(["providers"], "stt-api"), true);
+  assert.equal(allowed(["local"], "stt-api"), false);
+  assert.equal(allowed(["local"], "whisper"), true);
+  assert.equal(allowed(["providers"], "whisper"), false);
+});

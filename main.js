@@ -291,9 +291,7 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
   console.warn(
-    `[Startup] Another ${APP_CHANNEL} instance holds the single-instance lock on ${app.getPath(
-      "userData"
-    )}; exiting.${
+    `[Startup] Could not acquire the single-instance lock; another ${APP_CHANNEL} instance may already be running. Exiting.${
       APP_CHANNEL === "production"
         ? ""
         : " Set OPENWHISPR_DEV_INSTANCE=<name> to run an isolated instance."

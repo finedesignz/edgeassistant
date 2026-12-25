@@ -687,3 +687,24 @@ test("startup loads the policy after the bearer migration", () => {
   assert.ok(migration >= 0 && load > migration);
   assert.ok(load < main.indexOf("whisperManager.initializeAtStartup"));
 });
+
+test("without the hosted cloud, notes kept under an old account never block local models", async (t) => {
+  const forkConfig = require("../../src/config/forkConfig");
+  const cloudEnabled = forkConfig.CLOUD_ENABLED;
+  forkConfig.CLOUD_ENABLED = false;
+  // A migrated OpenWhispr install: the token still matches its binding, so launch restores
+  // the account scope, and nothing in this build can sign it out.
+  tokenState = { token: "left-over", generation: 1 };
+  const app = build();
+  t.after(() => {
+    forkConfig.CLOUD_ENABLED = cloudEnabled;
+    app.teardown();
+  });
+  app.database.activeAccountId = "legacy-account";
+  policyFetch = async () => assert.fail("a build without the cloud asks no server for a policy");
+
+  const job = await app.gate.authorize("transcription", "base");
+  assert.equal(job.signal.aborted, false);
+  assert.equal(app.gate.failure("transcription", "base"), null);
+  app.gate.release(job);
+});
