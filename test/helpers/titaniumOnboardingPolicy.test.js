@@ -300,3 +300,33 @@ test("every specific sign-in error has a message, anything else reads as generic
   assert.equal(titaniumErrorKey(null), null);
   assert.equal(titaniumErrorKey(undefined), null);
 });
+
+test("a sign-in watch follows one attempt and reports each failure once", async () => {
+  const { watchTitaniumSignIn, stepSignInWatch } =
+    await import("../../src/helpers/titanium/titaniumOnboardingPolicy.js");
+  const before = { signedIn: true, signedInAt: "a", pending: false, attempt: 4, error: "old" };
+  const run = (states) => {
+    let watch = watchTitaniumSignIn(before);
+    const failures = [];
+    for (const state of states) {
+      const next = stepSignInWatch(watch, { ...before, error: null, attempt: 5, ...state });
+      watch = next.watch;
+      failures.push(next.failure);
+    }
+    return { failures, over: watch === null };
+  };
+  const mismatch = { pending: true, error: "state_mismatch" };
+
+  assert.deepEqual(run([before]), { failures: [null], over: false }, "not begun yet");
+  assert.deepEqual(run([{ pending: true }]), { failures: [null], over: false });
+  assert.deepEqual(run([{ error: "x" }, { error: "x" }]), { failures: ["x", null], over: true });
+  assert.deepEqual(run([mismatch, mismatch, { error: "x" }]), {
+    failures: ["state_mismatch", null, "x"],
+    over: true,
+  });
+  assert.deepEqual(run([{ signedInAt: "b" }]), { failures: [null], over: true });
+  assert.deepEqual(run([{ pending: true }, { attempt: 6, error: "x" }]), {
+    failures: [null, null],
+    over: true,
+  });
+});

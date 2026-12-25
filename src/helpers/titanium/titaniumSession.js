@@ -231,6 +231,7 @@ class TitaniumSession extends EventEmitter {
       license: status.license ?? null,
       reason: status.reason ?? null,
       pending: Boolean(this.pending && this.pending.expiresAt > this.now()),
+      attempt: this.generation,
       error: this.lastError,
     };
   }
