@@ -16,6 +16,7 @@ const SIGNED_OUT: TitaniumAuthState = {
   license: null,
   reason: "signed_out",
   pending: false,
+  attempt: 0,
   error: null,
 };
 

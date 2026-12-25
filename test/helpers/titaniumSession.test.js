@@ -377,6 +377,18 @@ test("a browser that won't open ends the attempt with an error, not a pending si
   assert.equal(states.at(-1).error, "browser_open_failed");
 });
 
+test("a retry clears the last failure before the browser opens", async () => {
+  const { session } = makeSession({ exchange: () => ({ body: {} }) });
+  session.openExternal = async () => {
+    throw new Error("no browser");
+  };
+  const errors = [];
+  session.on("changed", (state) => errors.push(state.error));
+  await session.startSignIn();
+  await session.startSignIn();
+  assert.deepEqual(errors, [null, "browser_open_failed", null, "browser_open_failed"]);
+});
+
 test("a late browser failure leaves a newer or completed sign-in alone", async () => {
   for (const next of ["sign-in", "completed"]) {
     const { session, opened } = makeSession({
