@@ -65,7 +65,8 @@ function profileInUse(dir, fsImpl) {
   }
   try {
     const [, host, pid] = /^(.*)-(\d+)$/.exec(owner) || [];
-    // Another machine's lock, on a shared home folder: Chromium also treats it as held.
+    // Another machine's lock, on a shared home folder, cannot be checked. If it is stale
+    // the app replaces it when it starts, and the launch after that retries.
     if (host !== os.hostname()) return true;
     process.kill(Number(pid), 0);
     return true;
