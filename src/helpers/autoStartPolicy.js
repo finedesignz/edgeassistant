@@ -5,12 +5,15 @@
 // item carries a flag we read back at startup. Linux puts the same flag on the
 // autostart entry's Exec line; macOS reports it through wasOpenedAtLogin.
 
+const { APP_ID } = require("../config/fork.config.json");
+
 const HIDDEN_LAUNCH_FLAG = "--hidden";
 // Set on the relaunch after a Windows sandbox permission repair (#2555,
 // windowsSandboxStartup.js), so a failure that survives the repair isn't
 // offered the same repair again.
 const SANDBOX_REPAIRED_FLAG = "--openwhispr-permissions-repaired";
-const BASE_WINDOWS_APP_ID = "com.gizmolabs.openwhispr";
+// Windows names the Run entry after the AppUserModelId, which main.js sets from the same id.
+const BASE_WINDOWS_APP_ID = APP_ID;
 
 function isCanonicalWindowsLaunchItemName(name, canonicalName) {
   if (!name) return false;
