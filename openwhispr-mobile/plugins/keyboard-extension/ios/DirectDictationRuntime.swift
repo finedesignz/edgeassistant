@@ -8,15 +8,53 @@ protocol DirectDictationControlling: AnyObject {
   var canRecordHere: Bool { get }
   var state: DirectDictationState { get }
   var readDocumentID: (() -> UUID?)? { get set }
+  /// The text before the cursor: what tells a field iOS has renamed is still the same place.
+  var readContextBefore: (() -> String?)? { get set }
+  /// A take waits to be inserted: finished text that was not typed, or a Cloud take not yet sent.
+  var hasHeldDictation: Bool { get }
+  var onHeldChange: (() -> Void)? { get set }
+  func insertHeld()
+  func discardHeld()
+  func fieldChanged()
   var onStateChange: ((DirectDictationState) -> Void)? { get set }
   var onLevel: ((Float) -> Void)? { get set }
   var onText: ((String) -> Void)? { get set }
+  /// One line per on-device model load or transcription (timings and MB, never text). The runtime
+  /// also keeps them in `direct-dictations/local-model.log` in the App Group.
+  var onLocalModelLog: ((String) -> Void)? { get set }
+  /// One line per unexpected capture end or start timeout, for keyboard diagnostics.
+  var onCaptureLog: ((String) -> Void)? { get set }
+  /// The on-device model became ready or stopped being ready (loaded, released, swapped), so
+  /// whether the keyboard can dictate this way may have changed. Called on the main thread,
+  /// never from inside an eligibility read.
+  var onLocalModelReadyChange: (() -> Void)? { get set }
   func attach(to view: UIView)
+  /// Starts loading the on-device model a Local snapshot names, so the next tap can use it.
+  func warmUp()
+  /// A memory warning: lets go of the on-device model once no transcription needs it.
+  func releaseLocalModelWhenIdle()
   func start()
   func confirm()
   func cancel()
   func keyboardWillDisappear()
   func keyboardDidAppear()
+  /// The voice assistant can be asked here without the app: as `canRecordHere`, for a snapshot
+  /// that lets the keyboard run the assistant.
+  var canAssistHere: Bool { get }
+  /// Every version the assistant has written in its session, for the review card.
+  var onAssistantResult: ((DirectAssistantResult) -> Void)? { get set }
+  /// An assistant failure that happened while the keyboard was hidden, surfaced on return.
+  var onAssistantFailure: ((DirectFailure) -> Void)? { get set }
+  /// The take or request in progress is the assistant's.
+  var isAssistantTurn: Bool { get }
+  var assistantNeedsSetup: Bool { get }
+  var assistantNeedsSignIn: Bool { get }
+  var assistantResult: DirectAssistantResult? { get }
+  func selectAssistantVersion(_ index: Int, sessionId: String)
+  func dismissAssistant(sessionId: String)
+  /// Both return why nothing started, or nil once under way.
+  func startAssistant(field: DirectAssistantField, followUpOf sessionId: String?) -> DirectFailure?
+  func regenerateAssistant(sessionId: String) -> DirectFailure?
 }
 
 /// Real dependencies for `DirectDictation`, one per keyboard process. The view controller is
@@ -29,6 +67,12 @@ final class DirectDictationRuntime {
   let dictation: DirectDictation
   private let capture = WebAudioCapture()
   private let hasContainer: Bool
+  #if canImport(FluidAudio)
+  private let parakeet: KeyboardParakeetTranscriber
+  /// Every model line also goes to the App Group file, which a Release build can be read from.
+  private let localModelLog: DirectLocalModelLog?
+  private var localModelLogListener: ((String) -> Void)?
+  #endif
 
   private init() {
     let appGroupId = "group.\(Self.containingAppBundleIdentifier)"
@@ -39,6 +83,14 @@ final class DirectDictationRuntime {
       .appendingPathComponent(DirectDictationStore.folderName, isDirectory: true)
     let store = DirectDictationStore(directory: folder, now: { Int64(Date().timeIntervalSince1970 * 1000) })
     store.prune()
+    #if canImport(FluidAudio)
+    let parakeet = KeyboardParakeetTranscriber(appGroupContainer: container)
+    self.parakeet = parakeet
+    localModelLog = container.map { _ in DirectLocalModelLog(url: folder.appendingPathComponent(DirectLocalModelLog.fileName)) }
+    let localTranscriber: DirectLocalTranscriber? = parakeet
+    #else
+    let localTranscriber: DirectLocalTranscriber? = nil
+    #endif
 
     dictation = DirectDictation(DirectDependencies(
       capture: capture,
@@ -48,30 +100,50 @@ final class DirectDictationRuntime {
       readConfigJSON: { defaults?.string(forKey: "keyboard_direct_config") },
       readCookie: { userId in KeyboardCredentialStore.readCookie(accessGroup: appGroupId, userId: userId) },
       readTone: { defaults?.string(forKey: "keyboard_dictation_tone") ?? "default" },
+      readTranslation: { directDictationTranslation() },
+      readRoutePortTypes: {
+        let route = AVAudioSession.sharedInstance().currentRoute
+        return (route.inputs + route.outputs).map { $0.portType.rawValue }
+      },
       encode: { pcm, m4a, gain in try DirectAudioEncoder.encodeAAC(pcmURL: pcm, m4aURL: m4a, gain: gain) },
       // The job id format the keyboard already uses: <ms>-<UUID>.
       makeJobId: { "\(Int64(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString)" },
-      makeBoundary: { "OpenWhispr-\(UUID().uuidString)" }
+      makeBoundary: { "OpenWhispr-\(UUID().uuidString)" },
+      localTranscriber: localTranscriber,
+      isMeetingRecording: {
+        MeetingCaptureLease.isMeetingRecording(defaults: defaults, nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+      }
     ))
+    #if canImport(FluidAudio)
+    parakeet.log = { [weak self] line in
+      self?.localModelLog?.append(line, at: Date())
+      self?.localModelLogListener?(line)
+    }
+    #endif
   }
 
   /// The path is usable right now: the snapshot and the session allow it, OpenWhispr has the
-  /// microphone, and recording here wouldn't interrupt the user's audio.
-  var canRecordHere: Bool {
-    guard hasContainer, readDocumentID?() != nil, dictation.isEligible, AVAudioApplication.shared.recordPermission == .granted else {
+  /// microphone, and recording here wouldn't interrupt the user's audio. `isEligible` is false
+  /// while the app records a meeting (its capture-lease heartbeat), so the keyboard never takes
+  /// the microphone from one.
+  var canRecordHere: Bool { canCapture(dictation.isEligible) }
+
+  /// As `canRecordHere`, for an instruction to the voice assistant.
+  var canAssistHere: Bool { canCapture(dictation.canAssist) }
+
+  private func canCapture(_ eligible: @autoclosure () -> Bool) -> Bool {
+    guard hasContainer, readDocumentID?() != nil, eligible(), AVAudioApplication.shared.recordPermission == .granted else {
       return false
     }
-    let session = AVAudioSession.sharedInstance()
     return !DirectAudioRoute.blocksDirectCapture(
-      otherAudioPlaying: session.isOtherAudioPlaying,
-      outputPortTypes: session.currentRoute.outputs.map { $0.portType.rawValue }
+      otherAudioPlaying: AVAudioSession.sharedInstance().isOtherAudioPlaying
     )
   }
 
   /// Moves the hidden web view into this controller's view. The web view is only made for a
   /// keyboard that can dictate this way.
   func attach(to view: UIView) {
-    guard dictation.isEligible else { return }
+    guard dictation.isEligibleIgnoringTranslation else { return }
     capture.attach(to: view)
   }
 
@@ -97,6 +169,22 @@ extension DirectDictationRuntime: DirectDictationControlling {
     set { dictation.readDocumentID = newValue }
   }
 
+  var readContextBefore: (() -> String?)? {
+    get { dictation.readContextBefore }
+    set { dictation.readContextBefore = newValue }
+  }
+
+  var hasHeldDictation: Bool { dictation.hasHeldDictation }
+
+  var onHeldChange: (() -> Void)? {
+    get { dictation.onHeldChange }
+    set { dictation.onHeldChange = newValue }
+  }
+
+  func insertHeld() { dictation.insertHeld() }
+  func discardHeld() { dictation.discardHeld() }
+  func fieldChanged() { dictation.fieldChanged() }
+
   var onStateChange: ((DirectDictationState) -> Void)? {
     get { dictation.onStateChange }
     set { dictation.onStateChange = newValue }
@@ -112,11 +200,85 @@ extension DirectDictationRuntime: DirectDictationControlling {
     set { dictation.onText = newValue }
   }
 
+  var onLocalModelLog: ((String) -> Void)? {
+    get {
+      #if canImport(FluidAudio)
+      return localModelLogListener
+      #else
+      return nil
+      #endif
+    }
+    set {
+      #if canImport(FluidAudio)
+      localModelLogListener = newValue
+      #endif
+    }
+  }
+
+  var onCaptureLog: ((String) -> Void)? {
+    get { dictation.onCaptureLog }
+    set { dictation.onCaptureLog = newValue }
+  }
+
+  var onLocalModelReadyChange: (() -> Void)? {
+    get {
+      #if canImport(FluidAudio)
+      return parakeet.onReadyChange
+      #else
+      return nil
+      #endif
+    }
+    set {
+      #if canImport(FluidAudio)
+      parakeet.onReadyChange = newValue
+      #endif
+    }
+  }
+
+  // Reading eligibility asks the transcriber to prepare a Local snapshot's model.
+  func warmUp() { _ = dictation.isEligible }
+
+  func releaseLocalModelWhenIdle() {
+    #if canImport(FluidAudio)
+    parakeet.releaseWhenIdle()
+    #endif
+  }
+
   func start() { dictation.start() }
   func confirm() { dictation.confirm() }
   func cancel() { dictation.cancel() }
   func keyboardWillDisappear() { dictation.keyboardWillDisappear() }
   func keyboardDidAppear() { dictation.keyboardDidAppear() }
+
+  var onAssistantResult: ((DirectAssistantResult) -> Void)? {
+    get { dictation.onAssistantResult }
+    set { dictation.onAssistantResult = newValue }
+  }
+
+  var onAssistantFailure: ((DirectFailure) -> Void)? {
+    get { dictation.onAssistantFailure }
+    set { dictation.onAssistantFailure = newValue }
+  }
+
+  var isAssistantTurn: Bool { dictation.isAssistantTurn }
+
+  var assistantNeedsSetup: Bool { dictation.assistantNeedsSetup }
+  var assistantNeedsSignIn: Bool { dictation.assistantNeedsSignIn }
+  var assistantResult: DirectAssistantResult? { dictation.assistantResult }
+
+  func selectAssistantVersion(_ index: Int, sessionId: String) {
+    dictation.selectAssistantVersion(index, sessionId: sessionId)
+  }
+
+  func dismissAssistant(sessionId: String) { dictation.dismissAssistant(sessionId: sessionId) }
+
+  func startAssistant(field: DirectAssistantField, followUpOf sessionId: String?) -> DirectFailure? {
+    dictation.startAssistant(field: field, followUpOf: sessionId)
+  }
+
+  func regenerateAssistant(sessionId: String) -> DirectFailure? {
+    dictation.regenerateAssistant(sessionId: sessionId)
+  }
 }
 
 /// No cookie store or cache, so the only credential sent is the explicit Cookie header, and
@@ -147,6 +309,15 @@ private final class URLSessionTransport: DirectTransport {
     return TaskCancellable(task: task)
   }
 
+  func stream(_ request: URLRequest, completion: @escaping (DirectAssistantOutcome) -> Void) -> DirectCancellable {
+    let task = Task { @MainActor in
+      guard !Task.isCancelled else { return }
+      let outcome = await DirectAssistantRequests.stream(request, using: session)
+      if !Task.isCancelled { completion(outcome) }
+    }
+    return StreamCancellable(task: task)
+  }
+
   private static func deliver(
     _ data: Data?, _ response: URLResponse?, _ error: Error?, _ completion: @escaping (Int, Data) -> Void
   ) {
@@ -154,6 +325,11 @@ private final class URLSessionTransport: DirectTransport {
     let body = data ?? Data()
     DispatchQueue.main.async { completion(status, body) }
   }
+}
+
+private struct StreamCancellable: DirectCancellable {
+  let task: Task<Void, Never>
+  func cancel() { task.cancel() }
 }
 
 private struct TaskCancellable: DirectCancellable {

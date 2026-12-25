@@ -10,7 +10,7 @@ export const cliSubscriptionProvider: InferenceProvider = {
     const seat = cliSeatForProviderId(config.provider);
     if (!seat) throw new Error(`Unsupported CLI provider: ${config.provider}`);
 
-    const systemPrompt = config.systemPrompt || ctx.getSystemPrompt(agentName, config.toneStyle);
+    const systemPrompt = config.systemPrompt || ctx.getSystemPrompt(agentName, config);
     const { stream } = await createCliChatModel(seat, model).doStream({
       prompt: [
         { role: "system", content: systemPrompt },

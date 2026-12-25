@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import PersonAvatar from "./ui/PersonAvatar";
 import EmptyStateCard from "./ui/EmptyStateCard";
+import ConnectCalendarCard from "./ConnectCalendarCard";
 import ThemedEmptyIllustration from "./ui/ThemedEmptyIllustration";
 import calendarEmptyLight from "../assets/empty-states/home-calendar-light.svg";
 import calendarEmptyDark from "../assets/empty-states/home-calendar-dark.svg";
@@ -30,6 +31,7 @@ import { createGrassRustle, type GrassRustle } from "../utils/grassRustle";
 import { formatTimeRange, parseEventDate } from "../utils/dateFormatting";
 import { useCalendarOAuthConfigured } from "../hooks/useCalendarOAuthConfigured";
 import { shouldShowCalendarConnectCard } from "../utils/connectorEligibility";
+import { getCachedPlatform } from "../utils/platform";
 
 interface UpcomingMeetingsProps {
   events: CalendarEvent[];
@@ -435,18 +437,11 @@ export default function UpcomingMeetings({
       )}
 
       {/* Calendar not connected */}
-      {!isLoading && !isConnected && shouldShowCalendarConnectCard(oauthConfigured) && (
-        <EmptyStateCard
-          className="px-4 py-8"
-          icon={Calendar}
-          title={t("upcoming.connectCalendar")}
-          description={t("upcoming.connectCalendarDescription")}
-        >
-          <Button size="sm" onClick={onConnectCalendar} className="h-[30px] px-3.5">
-            {t("upcoming.connectCalendarButton")}
-          </Button>
-        </EmptyStateCard>
-      )}
+      {!isLoading &&
+        !isConnected &&
+        shouldShowCalendarConnectCard(oauthConfigured, getCachedPlatform()) && (
+          <ConnectCalendarCard oauthConfigured={oauthConfigured} />
+        )}
 
       {/* Connected, nothing scheduled */}
       {!isLoading &&

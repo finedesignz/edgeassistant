@@ -260,7 +260,9 @@ export default function SetupChoiceStep({
                         decoding="async"
                         draggable={false}
                         className={cn(
-                          id === "nvidia" ? "size-full object-cover" : "size-4",
+                          id === "nvidia" || id === "openwhispr"
+                            ? "size-full object-cover"
+                            : "size-4",
                           isMonochromeProvider(id) && "invert dark:invert-0"
                         )}
                       />

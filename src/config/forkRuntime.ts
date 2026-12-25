@@ -29,6 +29,8 @@ export const CLOUD_ENABLED = Boolean(API_URL && AUTH_URL);
 // Titanium portal sign-in is available (the fork has no hosted OpenWhispr cloud).
 export const TITANIUM_ENABLED = isTitaniumCloudEnabled(TITANIUM);
 export const REPO_URL = strip(fork.REPO_URL || "");
+// Whether REPO_URL takes public issues; the repository has them turned off.
+export const ISSUES_ENABLED = fork.ISSUES_ENABLED;
 export const COMMUNITY_URL = strip(fork.COMMUNITY_URL || "");
 // Whether the app takes model-list changes OpenWhispr publishes between releases. Off:
 // the bundled list ships with each release, so nothing upstream changes a running app.

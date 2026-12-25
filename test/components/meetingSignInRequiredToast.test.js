@@ -14,12 +14,14 @@ const { TitaniumSession } = requireRepo("./src/helpers/titanium/titaniumSession"
 // A Cloud note recording whose realtime-token request is refused used to toast
 // the server's bare "Invalid session" / "Not authenticated" (#2427).
 
-async function startWithResult(t, startResult, electronAPI = {}) {
+async function mountMeetingRecording(t, startResult, electronAPI = {}) {
   let root;
   t.after(async () => {
     if (root) await React.act(async () => root.unmount());
     delete globalThis.__signInToasts;
     delete globalThis.__signInRequests;
+    delete globalThis.__openedSections;
+    delete globalThis.__meetingLimitReached;
   });
   const noop = () => () => {};
   installBrowserGlobals(t, {
@@ -32,9 +34,14 @@ async function startWithResult(t, startResult, electronAPI = {}) {
           strategy: "native",
         }),
         meetingTranscriptionStart: async () => startResult,
+        openSettingsSection: async (section) => globalThis.__openedSections.push(section),
         onMeetingSystemAudioInterrupted: noop,
         onMeetingSystemAudioResumed: noop,
         onMeetingAutoEndRequested: noop,
+        onMeetingLimitReached: (callback) => {
+          globalThis.__meetingLimitReached = callback;
+          return () => {};
+        },
         ...electronAPI,
       },
     },
@@ -43,6 +50,7 @@ async function startWithResult(t, startResult, electronAPI = {}) {
   const container = installHookDom(t);
   globalThis.__signInToasts = [];
   globalThis.__signInRequests = 0;
+  globalThis.__openedSections = [];
   const vite = await createRendererServer(t, {
     cachePrefix: "openwhispr-meeting-sign-in-toast-",
     mockModules: {
@@ -59,6 +67,11 @@ async function startWithResult(t, startResult, electronAPI = {}) {
   const { default: i18n } = await vite.ssrLoadModule("/i18n.ts");
   root = createRoot(container);
   await React.act(async () => root.render(React.createElement(Mount)));
+  return { i18n, store };
+}
+
+async function startWithResult(t, startResult, electronAPI) {
+  const { i18n, store } = await mountMeetingRecording(t, startResult, electronAPI);
   await React.act(async () =>
     store.startRecording({ noteId: null, noteTitle: null, folderId: null, autoEndEligible: false })
   );
@@ -214,4 +227,51 @@ test("a Titanium sign-in started elsewhere is not reported by the meeting toast"
   await h.act(() => h.session.startSignIn());
   assert.equal(h.session.getState().error, "browser_open_failed");
   assert.deepEqual(h.failures(), []);
+});
+
+test("exhausted connection retries while the note isn't open toast the translated notice without Sign in", async (t) => {
+  const { toast, i18n } = await startWithResult(t, {
+    success: false,
+    code: "MEETING_CONNECTION_RETRIES_EXHAUSTED",
+    error: "OpenAI Realtime connection timeout",
+  });
+
+  assert.ok(i18n.exists("notes.editor.connectionStartFailed"));
+  assert.equal(toast.description, i18n.t("notes.editor.connectionStartFailed"));
+  assert.equal(toast.actions, undefined);
+});
+
+test("a meeting refused over the monthly limit explains it and offers only plans", async (t) => {
+  const { toast, i18n } = await startWithResult(t, {
+    success: false,
+    error: "Monthly meeting transcription limit reached",
+    code: "MEETING_LIMIT_REACHED",
+    status: 429,
+  });
+
+  assert.ok(i18n.exists("notes.meeting.meetingLimitReached"));
+  assert.equal(toast.description, i18n.t("notes.meeting.meetingLimitReached"));
+  assert.deepEqual(
+    toast.actions.map((action) => action.label),
+    [i18n.t("sidebar.viewPlans")]
+  );
+  toast.actions[0].onClick();
+  assert.deepEqual(globalThis.__openedSections, ["plansBilling"]);
+});
+
+test("the meeting that used up the month's cloud hours is followed by a notice offering only plans", async (t) => {
+  const { i18n } = await mountMeetingRecording(t);
+  await React.act(async () => globalThis.__meetingLimitReached());
+
+  const [toast] = globalThis.__signInToasts;
+  assert.ok(i18n.exists("notes.meeting.meetingHoursUsedUp.title"));
+  assert.equal(toast.title, i18n.t("notes.meeting.meetingHoursUsedUp.title"));
+  assert.equal(toast.description, i18n.t("notes.meeting.meetingHoursUsedUp.description"));
+  assert.equal(toast.variant, undefined);
+  assert.deepEqual(
+    toast.actions.map((action) => action.label),
+    [i18n.t("sidebar.viewPlans")]
+  );
+  toast.actions[0].onClick();
+  assert.deepEqual(globalThis.__openedSections, ["plansBilling"]);
 });

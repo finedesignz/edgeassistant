@@ -1,8 +1,6 @@
 const { parentPort, workerData } = require("node:worker_threads");
 const tar = require("tar");
-// Fork: tar 8 (tar 7 has open advisories) dropped Node streams, so archives go through
-// the shared bzip2 reader instead of a stream pipeline.
-const { readBzip2Tar, extractBzip2Tar } = require("../helpers/bzip2Tar");
+const { extractBzip2Tar, readBzip2Tar } = require("../helpers/bzip2Tar");
 const { assertSafeModelArchiveEntry } = require("../helpers/modelArchiveIntegrity");
 
 async function processArchive({ operation, archivePath, expectedRoot, extractDir, maxBytes }) {
@@ -14,31 +12,38 @@ async function processArchive({ operation, archivePath, expectedRoot, extractDir
   let count = 0;
   let size = 0;
   const names = new Map();
-  const onEntry = (entry) => {
-    const key = assertSafeModelArchiveEntry(entry, expectedRoot);
-    // An exact repeat (a tar append) is fine; a case variant or a file/directory
-    // swap would overwrite another entry on macOS and Windows.
-    const seen = names.get(key);
-    if (seen && (seen.path !== entry.path || seen.type !== entry.type))
-      throw new Error("Model archive entries collide by case or type");
-    names.set(key, { path: entry.path, type: entry.type });
-    count += 1;
-    size += entry.size;
-    if (count > 100000 || size > maxBytes) throw new Error("Model archive exceeds limits");
-  };
   // Checking a large archive takes minutes, so report how much of the file has been read.
   let read = 0;
   let reported = 0;
-  const onBytesRead = (length) => {
-    read += length;
+  const onBytesRead = (bytes) => {
+    read += bytes;
     if (read - reported >= 8 * 1024 * 1024) {
       reported = read;
       parentPort.postMessage({ bytesRead: read });
     }
   };
-  await readBzip2Tar(archivePath, (input) => tar.list({ input, strict: true, onEntry }), {
-    onBytesRead,
-  });
+  await readBzip2Tar(
+    archivePath,
+    (input) =>
+      tar.list({
+        input,
+        strict: true,
+        // A throw here stops the read and rejects the listing.
+        onEntry(entry) {
+          const key = assertSafeModelArchiveEntry(entry, expectedRoot);
+          // An exact repeat (a tar append) is fine; a case variant or a file/directory
+          // swap would overwrite another entry on macOS and Windows.
+          const seen = names.get(key);
+          if (seen && (seen.path !== entry.path || seen.type !== entry.type))
+            throw new Error("Model archive entries collide by case or type");
+          names.set(key, { path: entry.path, type: entry.type });
+          count += 1;
+          size += entry.size;
+          if (count > 100000 || size > maxBytes) throw new Error("Model archive exceeds limits");
+        },
+      }),
+    { onBytesRead }
+  );
   if (!count) throw new Error("Empty model archive");
 }
 

@@ -77,7 +77,7 @@ test("meeting mode: bearer header, stt-segments subprotocol, 16 kHz frames, orde
     const samples = server.seen.frames.reduce((sum, frame) => sum + frame.length / 2, 0);
     assert.ok(Math.abs(samples - 3200) <= 3, `expected about 3200 samples, got ${samples}`);
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 
@@ -104,7 +104,7 @@ test("meeting mode: bearer header, stt-segments subprotocol, 16 kHz frames, orde
     assert.deepEqual(readerFinals, ["hello there", "hello there second one"]);
     assert.deepEqual(reader.completedSegments, ["hello there", "second one"]);
   } finally {
-    await reader.disconnect(false);
+    await reader.disconnect({ commit: false });
     await ordered.close();
   }
 });
@@ -220,7 +220,7 @@ test("an error frame reaches onError", async () => {
     assert.equal(error.message, "stream pool is full");
     assert.equal(error.code, "busy");
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 });
@@ -255,7 +255,7 @@ test("preview mode: no subprotocol, cumulative partial frames reach onPartialTra
     await until(() => server.seen.frames.length === 1, "preview audio frame");
     assert.equal(server.seen.frames[0].length, 3200);
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 });
