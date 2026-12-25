@@ -1,3 +1,9 @@
 {
-  "claudeMdExcludes": ["**/openwhispr*/CLAUDE.md", "**/edgeassistant*/CLAUDE.md"]
+  "claudeMdExcludes": ["**/openwhispr*/CLAUDE.md", "**/edgeassistant*/CLAUDE.md"],
+  "permissions": {
+    "allow": [
+      "mcp__MCP_Factory__mcp-factory",
+      "mcp__MCP_Factory__skills"
+    ]
+  }
 }
