@@ -81,6 +81,8 @@ function harness({
     LOCAL_MEETING_CHUNK_INTERVAL_MS: 5000,
     credentialGeneration: 0,
     getEnterpriseAudioRequest: async () => null,
+    // Fork: the slice also holds the watcher that drops our server's streams on a license change.
+    onTitaniumStateChanged: () => {},
     setInterval: () => "local-timer",
     clearInterval: () => {},
   };
