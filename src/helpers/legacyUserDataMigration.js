@@ -75,12 +75,18 @@ function migrateLegacyUserData({
   }
 
   const legacy = newestLegacyDir(appDataDir, legacyNames, fsImpl);
+  if (legacy === undefined) {
+    // Present but unreadable (locked, permissions): the next launch tries again.
+    const error = "legacy folder could not be read";
+    try {
+      fsImpl.writeFileSync(pendingFlag, JSON.stringify({ error }));
+    } catch {}
+    return { migrated: false, reason: "copy_failed", error };
+  }
   if (!legacy) {
-    if (legacy === null) {
-      try {
-        fsImpl.rmSync(pendingFlag, { force: true });
-      } catch {}
-    }
+    try {
+      fsImpl.rmSync(pendingFlag, { force: true });
+    } catch {}
     return { migrated: false, reason: "no_legacy" };
   }
   if (path.resolve(legacy.dir) === path.resolve(targetDir)) {

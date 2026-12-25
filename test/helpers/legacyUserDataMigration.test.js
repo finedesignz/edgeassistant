@@ -217,3 +217,19 @@ test("a legacy folder that cannot be read right now stays queued for the next la
   assert.equal(launch().migrated, true);
   assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
 });
+
+test("a legacy folder that cannot be read on the first launch is tried again", () => {
+  const { target, launch } = profileAfterFailedCopy();
+  fs.rmSync(target, { recursive: true });
+  fs.rmSync(`${target}.migration-pending`);
+  const first = launch({
+    ...fs,
+    statSync: () => {
+      throw Object.assign(new Error("locked"), { code: "EACCES" });
+    },
+  });
+  assert.equal(first.reason, "copy_failed");
+  write(path.join(target, ".env"), "FRESH=1\n");
+  assert.equal(launch().migrated, true);
+  assert.equal(fs.readFileSync(path.join(target, ".env"), "utf8"), "A=1\n");
+});
