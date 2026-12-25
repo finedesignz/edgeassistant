@@ -58,7 +58,7 @@ const UPSTREAM_ONLY = {
   "llm-canary.yml": ["canary"],
   "stt-canary.yml": ["canary"],
   "build-and-notarize.yml": ["build-linux", "build-macos"],
-  "model-registry.yml": ["validate", "status"],
+  "model-registry.yml": ["changes", "validate", "status"],
   "model-registry-publish.yml": ["check", "publish"],
   "mobile-ci.yml": ["changes", "lockfile", "checks", "native-transport", "mobile-status"],
 };

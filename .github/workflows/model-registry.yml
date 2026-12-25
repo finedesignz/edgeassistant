@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   changes:
+    if: github.repository == 'OpenWhispr/openwhispr'
     uses: ./.github/workflows/ci-changes.yml
 
   validate:
