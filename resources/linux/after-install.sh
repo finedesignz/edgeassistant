@@ -9,13 +9,18 @@ set -uo pipefail
 #    Find it wherever dpkg placed the package files, rather than hardcoding /opt/...
 CHROME_SANDBOX=$(dpkg -L open-whispr 2>/dev/null | grep chrome-sandbox || echo "")
 if [ -z "$CHROME_SANDBOX" ]; then
-  # Fallback: conventional electron-builder install path
-  CHROME_SANDBOX="/opt/OpenWhispr/chrome-sandbox"
+  # Fallback: conventional electron-builder install path (/opt/<product name>).
+  # The rpm gets this file unprocessed and has no dpkg. Both product names are
+  # listed, so a build with or without the fork config is covered.
+  CHROME_SANDBOX="/opt/EdgeAssistant/chrome-sandbox /opt/OpenWhispr/chrome-sandbox"
 fi
-if [ -f "$CHROME_SANDBOX" ]; then
-  chown root:root "$CHROME_SANDBOX" 2>/dev/null || true
-  chmod 4755 "$CHROME_SANDBOX" 2>/dev/null || true
-fi
+# Unquoted on purpose: one path per word, and neither name has a space.
+for sandbox in $CHROME_SANDBOX; do
+  if [ -f "$sandbox" ]; then
+    chown root:root "$sandbox" 2>/dev/null || true
+    chmod 4755 "$sandbox" 2>/dev/null || true
+  fi
+done
 
 UDEV_RULE='KERNEL=="uinput", GROUP="input", MODE="0660", TAG+="uaccess"'
 UDEV_RULE_PATH="/etc/udev/rules.d/70-uinput.rules"
