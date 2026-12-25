@@ -12,6 +12,7 @@ if [ -z "$CHROME_SANDBOX" ]; then
   # Fallback: conventional electron-builder install path (/opt/<product name>).
   # The rpm gets this file unprocessed and has no dpkg, so it relies on this.
   CHROME_SANDBOX="/opt/EdgeAssistant/chrome-sandbox"
+  [ -f "$CHROME_SANDBOX" ] || CHROME_SANDBOX="/opt/OpenWhispr/chrome-sandbox"
 fi
 if [ -f "$CHROME_SANDBOX" ]; then
   chown root:root "$CHROME_SANDBOX" 2>/dev/null || true

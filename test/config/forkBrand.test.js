@@ -35,8 +35,12 @@ test("the unsigned fork config keeps the identity and only drops signing", () =>
 
 test("the Linux post-install fallback points at this product's install folder", () => {
   const script = fs.readFileSync(path.join(ROOT, "resources/linux/after-install.sh"), "utf8");
-  assert.ok(script.includes(`CHROME_SANDBOX="/opt/${builder.productName}/chrome-sandbox"`));
-  assert.ok(!script.includes("/opt/OpenWhispr/"));
+  // This product's folder is tried first; the upstream one covers a build without the fork config.
+  const paths = [...script.matchAll(/CHROME_SANDBOX="(\/opt\/[^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(paths, [
+    `/opt/${builder.productName}/chrome-sandbox`,
+    "/opt/OpenWhispr/chrome-sandbox",
+  ]);
 });
 
 test("main.js takes app id, URL scheme and userData folder from the fork config", () => {
