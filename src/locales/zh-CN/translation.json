@@ -2758,7 +2758,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} 云端",
-          "description": "正在使用 {{brand}} 云端转录。"
+          "description": "听写、笔记录音和音频上传现在都使用 {{brand}} 云端。"
         }
       },
       "gpuDevice": {

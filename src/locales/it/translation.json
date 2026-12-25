@@ -2758,7 +2758,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} cloud",
-          "description": "Uso della trascrizione cloud di {{brand}}."
+          "description": "Dettatura, registrazione delle note e caricamenti audio ora usano {{brand}} cloud."
         }
       },
       "gpuDevice": {

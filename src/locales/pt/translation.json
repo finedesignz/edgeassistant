@@ -2722,7 +2722,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} cloud",
-          "description": "Usando a transcrição na nuvem do {{brand}}."
+          "description": "O ditado, a gravação de notas e os envios de áudio agora usam {{brand}} cloud."
         }
       },
       "gpuDevice": {

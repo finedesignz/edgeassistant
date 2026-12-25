@@ -2758,7 +2758,7 @@
         },
         "switchedTitanium": {
           "title": "{{brand}} 雲端",
-          "description": "正在使用 {{brand}} 雲端轉錄。"
+          "description": "聽寫、筆記錄音和音訊上傳現在都使用 {{brand}} 雲端。"
         }
       },
       "gpuDevice": {
