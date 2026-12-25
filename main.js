@@ -4,7 +4,7 @@ require("./src/helpers/authSessionUrl").captureShellEnv(process.env);
 
 // Chromium picks the display backend before JS runs, so appendSwitch is too
 // late — the flag has to come from a relaunch.
-const { XWAYLAND_FLAG, shouldForceXWayland } = require("./src/helpers/xwayland");
+const { shouldForceXWayland, xwaylandLaunchFlags } = require("./src/helpers/xwayland");
 const { createHotkeyRepeatGate } = require("./src/helpers/hotkeyRepeatGate");
 const { shouldDisableGpuCompositing } = require("./src/helpers/linuxGpuCompositing");
 const {
@@ -17,7 +17,7 @@ const initialLinuxControl =
 
 if (!initialLinuxControl && shouldForceXWayland(process.argv)) {
   const { spawn } = require("child_process");
-  spawn(process.execPath, [...process.argv.slice(1), XWAYLAND_FLAG], {
+  spawn(process.execPath, [...process.argv.slice(1), ...xwaylandLaunchFlags(process.argv)], {
     stdio: "inherit",
     detached: true,
   }).unref();
@@ -196,6 +196,7 @@ function getOAuthProtocol() {
 const OAUTH_PROTOCOL = getOAuthProtocol();
 
 const { registerLinuxUrlSchemeHandler } = require("./src/helpers/linuxUrlSchemeHandler");
+const { resolveProtocolAppPath } = require("./src/helpers/protocolAppPath");
 
 function shouldRegisterProtocolWithAppArg() {
   return Boolean(process.defaultApp) || isElectronBinaryExec();
@@ -255,9 +256,7 @@ function isOAuthSchemeRegistered() {
 // can launch the project app instead of opening bare Electron.
 function getProtocolAppArgs() {
   if (!shouldRegisterProtocolWithAppArg()) return [];
-  // Skip Chromium switches (e.g. --remote-debugging-port from OW_DEBUG_CDP) that precede the app path.
-  const appArg = process.argv.slice(1).find((arg) => !arg.startsWith("--"));
-  return [appArg ? path.resolve(appArg) : path.resolve(".")];
+  return [resolveProtocolAppPath(process.argv)];
 }
 
 // Register custom protocol for OAuth callbacks.
@@ -2097,8 +2096,6 @@ async function startApp() {
         if (mainWindowLive && windowManager.isDictationProcessing()) {
           debugLogger?.debug("[Globe] Ignored — dictation processing");
         } else if (mainWindowLive) {
-          // Capture target app PID BEFORE showing the overlay
-          const targetPidPromise = textEditMonitor?.captureTargetPid?.();
           const activationMode = windowManager.getActivationMode();
           if (activationMode === "push") {
             const now = Date.now();
@@ -2106,6 +2103,8 @@ async function startApp() {
               debugLogger?.debug("[Globe] Ignored — cooldown active");
               return;
             }
+            // Capture target app PID BEFORE showing the overlay
+            const targetPidPromise = textEditMonitor?.captureTargetPid?.();
             windowManager.showDictationPanel({ reposition: true, targetPidPromise });
             windowManager.sendPrepareDictation();
             const pressTime = now;
@@ -2227,11 +2226,11 @@ async function startApp() {
       if (windowManager.isDictationProcessing()) return;
 
       const activationMode = windowManager.getActivationMode();
-      const targetPidPromise = textEditMonitor?.captureTargetPid?.();
       if (activationMode === "push") {
         if (rightModActiveKey && rightModActiveKey !== modifier) return;
         const now = Date.now();
         if (now - rightModLastStopTime < POST_STOP_COOLDOWN_MS) return;
+        const targetPidPromise = textEditMonitor?.captureTargetPid?.();
         windowManager.showDictationPanel({ reposition: true, targetPidPromise });
         windowManager.sendPrepareDictation();
         const pressTime = now;
@@ -2317,12 +2316,12 @@ async function startApp() {
       if (windowManager.isDictationProcessing()) return;
 
       const activationMode = windowManager.getActivationMode();
-      const targetPidPromise = textEditMonitor?.captureTargetPid?.();
 
       if (activationMode === "push") {
         if (mouseButtonActiveButton && mouseButtonActiveButton !== button) return;
         const now = Date.now();
         if (now - mouseButtonLastStopTime < POST_STOP_COOLDOWN_MS) return;
+        const targetPidPromise = textEditMonitor?.captureTargetPid?.();
         windowManager.showDictationPanel({ reposition: true, targetPidPromise });
         windowManager.sendPrepareDictation();
         const pressTime = now;
@@ -2831,6 +2830,7 @@ function performSyncTeardown() {
   if (linuxPortalAudioManager) linuxPortalAudioManager.stop().catch(() => {});
   if (windowsLoopbackAudioManager) windowsLoopbackAudioManager.stop().catch(() => {});
   if (meetingAecManager) meetingAecManager.stop().catch(() => {});
+  require("./src/helpers/mediaPlayer").close();
   if (ipcHandlers) ipcHandlers._cleanupTextEditMonitor();
   if (textEditMonitor) textEditMonitor.stopMonitoring();
   if (updateManager) updateManager.cleanup();

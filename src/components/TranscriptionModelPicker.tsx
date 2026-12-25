@@ -89,7 +89,7 @@ import {
 import { getRemoteProviderIcon } from "../utils/providerIcons";
 import { createExternalLinkHandler } from "../utils/externalLinks";
 import { API_ENDPOINTS, normalizeBaseUrl } from "../config/constants";
-import { isAzureOpenAIEndpoint } from "../utils/urlUtils";
+import { isAzureOpenAIEndpoint, withHttpsScheme } from "../utils/urlUtils";
 import { GetApiKeyLink } from "./ui/GetApiKeyLink";
 import { ConnectionCheckAnnouncer } from "./ui/ConnectionCheckAnnouncer";
 import { ProviderCheckField } from "./ui/ProviderCheckField";
@@ -1060,7 +1060,7 @@ export default function TranscriptionModelPicker({
     const knownProviderUrls = new Set(
       getTranscriptionProviders().map((provider) => normalizeBaseUrl(provider.baseUrl))
     );
-    const normalizedBaseUrl = normalizeBaseUrl(cloudTranscriptionBaseUrl);
+    const normalizedBaseUrl = normalizeBaseUrl(withHttpsScheme(cloudTranscriptionBaseUrl || ""));
     const hasCustomUrl = Boolean(
       normalizedBaseUrl &&
       normalizedBaseUrl !== normalizeBaseUrl(API_ENDPOINTS.TRANSCRIPTION_BASE) &&
@@ -1632,12 +1632,12 @@ export default function TranscriptionModelPicker({
   );
 
   const handleBaseUrlBlur = useCallback(() => {
-    if (!setCloudTranscriptionBaseUrl || selectedCloudProvider !== "custom") return;
+    if (!setCloudTranscriptionBaseUrl || displayedCloudProvider !== "custom") return;
 
     const trimmed = (cloudTranscriptionBaseUrl || "").trim();
     if (!trimmed) return;
 
-    const normalized = normalizeBaseUrl(trimmed);
+    const normalized = normalizeBaseUrl(withHttpsScheme(trimmed));
 
     if (normalized && normalized !== cloudTranscriptionBaseUrl) {
       setCloudTranscriptionBaseUrl(normalized);
@@ -1650,13 +1650,14 @@ export default function TranscriptionModelPicker({
         const providerNormalized = normalizeBaseUrl(provider.baseUrl);
         if (normalized === providerNormalized) {
           switchCloudTranscriptionProvider(transcriptionContext, provider.id);
+          setBrowsedCloudProvider(null);
           break;
         }
       }
     }
   }, [
     cloudTranscriptionBaseUrl,
-    selectedCloudProvider,
+    displayedCloudProvider,
     setCloudTranscriptionBaseUrl,
     switchCloudTranscriptionProvider,
     transcriptionContext,

@@ -2,6 +2,22 @@ const { Menu } = require("electron");
 const { i18nMain } = require("./i18nMain");
 const { REPO_URL } = require("../config/forkConfig").fork;
 
+function buildViewSubmenu() {
+  return [
+    { role: "reload" },
+    { role: "forceReload" },
+    { role: "toggleDevTools" },
+    { type: "separator" },
+    { role: "resetZoom" },
+    { role: "zoomIn" },
+    // zoomIn defaults to CommandOrControl+Plus (Shift+=); also accept plain =.
+    { role: "zoomIn", accelerator: "CommandOrControl+=", visible: false },
+    { role: "zoomOut" },
+    { type: "separator" },
+    { role: "togglefullscreen" },
+  ];
+}
+
 class MenuManager {
   static setupMainMenu(onOpenSettings) {
     if (process.platform === "darwin") {
@@ -77,17 +93,7 @@ class MenuManager {
         },
         {
           label: "View",
-          submenu: [
-            { role: "reload" },
-            { role: "forceReload" },
-            { role: "toggleDevTools" },
-            { type: "separator" },
-            { role: "resetZoom" },
-            { role: "zoomIn" },
-            { role: "zoomOut" },
-            { type: "separator" },
-            { role: "togglefullscreen" },
-          ],
+          submenu: buildViewSubmenu(),
         },
         {
           label: "Window",
@@ -154,17 +160,7 @@ class MenuManager {
         },
         {
           label: "View",
-          submenu: [
-            { role: "reload" },
-            { role: "forceReload" },
-            { role: "toggleDevTools" },
-            { type: "separator" },
-            { role: "resetZoom" },
-            { role: "zoomIn" },
-            { role: "zoomOut" },
-            { type: "separator" },
-            { role: "togglefullscreen" },
-          ],
+          submenu: buildViewSubmenu(),
         },
       ];
 
