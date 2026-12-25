@@ -289,7 +289,7 @@ test("selecting EdgeAssistant cloud through the real store resolves the route to
   assert.ok(resolveTranscriptionRoute({ settings: after }).endpoint.startsWith(stt.baseUrl));
 });
 
-test("selecting EdgeAssistant cloud moves note recording to it from any earlier provider", async (t) => {
+test("selecting EdgeAssistant cloud moves note recording and uploads to it from any earlier provider", async (t) => {
   const { storage } = installBrowserGlobals(t);
   const vite = await createRendererServer(t, { cachePrefix: "openwhispr-titanium-meeting-test-" });
   const { titaniumEngineSettings } = await load();
@@ -305,6 +305,8 @@ test("selecting EdgeAssistant cloud moves note recording to it from any earlier 
     "another server": {
       meetingTranscriptionMode: "self-hosted",
       meetingRemoteTranscriptionUrl: "https://old.example.com/v1",
+      uploadTranscriptionMode: "self-hosted",
+      uploadCloudTranscriptionBaseUrl: "https://old.example.com/v1",
     },
   };
   for (const [name, seed] of Object.entries(earlier)) {
@@ -313,9 +315,11 @@ test("selecting EdgeAssistant cloud moves note recording to it from any earlier 
       for (const [key, value] of Object.entries(seed)) storage.setItem(key, value);
       storage.setItem("meetingFollowsTranscription", "false");
       vite.moduleGraph.invalidateAll();
-      const { useSettingsStore, selectResolvedMeetingTranscription } = await vite.ssrLoadModule(
-        "/stores/settingsStore.ts"
-      );
+      const {
+        useSettingsStore,
+        selectResolvedMeetingTranscription,
+        selectResolvedUploadTranscription,
+      } = await vite.ssrLoadModule("/stores/settingsStore.ts");
       useSettingsStore.getState().setCloudTranscriptionForAllScopes(titaniumEngineSettings(stt));
       const meeting = selectResolvedMeetingTranscription(useSettingsStore.getState());
       assert.equal(meeting.transcriptionMode, "self-hosted");
@@ -323,6 +327,17 @@ test("selecting EdgeAssistant cloud moves note recording to it from any earlier 
       assert.equal(meeting.cloudTranscriptionProvider, "custom");
       assert.equal(meeting.cloudTranscriptionBaseUrl, stt.baseUrl);
       assert.equal(meeting.remoteTranscriptionUrl, "");
+
+      // Leaving the tab clears dictation's address only; uploads and meetings keep working.
+      useSettingsStore.getState().setCloudTranscriptionBaseUrl("");
+      const after = useSettingsStore.getState();
+      const upload = selectResolvedUploadTranscription(after);
+      assert.equal(upload.transcriptionMode, "self-hosted");
+      assert.equal(upload.cloudTranscriptionBaseUrl, stt.baseUrl);
+      assert.equal(
+        selectResolvedMeetingTranscription(after).cloudTranscriptionBaseUrl,
+        stt.baseUrl
+      );
     });
   }
 });
