@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 - Phase 6 production proof (2026-11-20, https://stt.titaniumlabs.us, Coolify deploy xgi4idzkb1hny6prghtlazeb): `/healthz` 200, `verify-stream-segments` PASS, `verify-chat-completions` PASS, web search 200, OAuth relay 302 (valid state) / 400 (malformed). See `phases/06-hosted-services/06-04-SUMMARY.md`.
 - Phase 8 (LLM subscription connect) merged with caveats: 08-04 partial, see `phases/08-llm-subscription-connect/08-VERIFICATION.md` UNVERIFIED list.
 - Release: v1.10.5 signed DRAFT on `finedesignz/edgeassistant`.
-- Upstream: synced to v1.12.1 (2026-12-24). Upstream is at v1.12.8; the rest is synced one release per PR, each as a merge commit. Commits in each step: v1.12.2 16, v1.12.5 115, v1.12.6 67, v1.12.7 58, v1.12.8 115.
+- Upstream: synced to v1.12.2 (2026-12-24). Upstream is at v1.12.8; the rest is synced one release per PR, each as a merge commit. Commits in each step: v1.12.5 115, v1.12.6 67, v1.12.7 58, v1.12.8 115.
 - v1.12.0 fork choices: organization policy resolves as a guest's (`src/helpers/forkPolicyScope.js`); live model-list updates from OpenWhispr are off (`MODEL_REGISTRY_UPDATES` in `fork.config.json`), the bundled list ships with each release; creator links and the Settings workspace switcher are cloud-only features.
 - stt-api prod fix kept: `limits_memory` 4096m (was 256m below the 2048m reservation).
 
