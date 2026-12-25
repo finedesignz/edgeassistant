@@ -5,6 +5,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..", "..");
 const fork = require("../../src/config/fork.config.json");
@@ -33,15 +35,27 @@ test("the unsigned fork config keeps the identity and only drops signing", () =>
   assert.equal(unsigned.appId, undefined, "inherits appId from the fork config");
 });
 
-test("the Linux post-install fallback points at this product's install folder", () => {
-  const script = fs.readFileSync(path.join(ROOT, "resources/linux/after-install.sh"), "utf8");
-  // This product's folder is tried first; the upstream one covers a build without the fork config.
-  const paths = [...script.matchAll(/CHROME_SANDBOX="(\/opt\/[^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(paths, [
-    `/opt/${builder.productName}/chrome-sandbox`,
-    "/opt/OpenWhispr/chrome-sandbox",
-  ]);
-});
+test(
+  "the Linux post-install fallback sets the sandbox bit for every install folder present",
+  { skip: process.platform === "win32" && "needs bash and POSIX modes" },
+  (t) => {
+    const script = fs.readFileSync(path.join(ROOT, "resources/linux/after-install.sh"), "utf8");
+    const block = script.slice(script.indexOf("CHROME_SANDBOX=$("), script.indexOf("UDEV_RULE="));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "after-install-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const sandboxes = [builder.productName, "OpenWhispr"].map((name) => {
+      fs.mkdirSync(path.join(root, name));
+      const file = path.join(root, name, "chrome-sandbox");
+      fs.writeFileSync(file, "", { mode: 0o644 });
+      return file;
+    });
+
+    // No dpkg, as on an rpm system; /opt is moved into the temporary folder.
+    execFileSync("bash", ["-c", `dpkg() { return 1; }\n${block.replaceAll("/opt/", `${root}/`)}`]);
+
+    for (const file of sandboxes) assert.equal(fs.statSync(file).mode & 0o7777, 0o4755);
+  }
+);
 
 test("main.js takes app id, URL scheme and userData folder from the fork config", () => {
   const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
