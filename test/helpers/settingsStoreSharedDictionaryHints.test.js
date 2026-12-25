@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
+const { BRAND_NAME } = require("../../src/config/fork.config.json");
 
 // Persisted shared hints carry the workspace they were built for, and apply
 // only while that workspace is active: the key is shared between windows and
@@ -19,7 +20,7 @@ async function loadStore(t, { initialStorage, cachePrefix, electronAPI = {} }) {
   const { storage } = installBrowserGlobals(t, {
     // The agent name already in the dictionary keeps initializeSettings from
     // writing it, which would start a cloud sync after the test ends.
-    initialStorage: { customDictionary: '["OpenWhispr"]', ...initialStorage },
+    initialStorage: { customDictionary: JSON.stringify([BRAND_NAME]), ...initialStorage },
     window: {
       addEventListener: (type, listener) => {
         if (type === "storage") listeners.push(listener);

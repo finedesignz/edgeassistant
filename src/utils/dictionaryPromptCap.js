@@ -1,4 +1,5 @@
 import { usesTranscriptionKeywords } from "./dictionaryKeywords.js";
+import { matchesHost } from "./urlUtils.ts";
 
 // Per-provider budgets for the custom-dictionary STT prompt on the direct-API
 // path, plus the decoder window the dictionary UI warns against. One place, so
@@ -40,7 +41,7 @@ export const TRANSCRIBE_PROMPT_CHARS = 8000;
 // typed, and most of those servers are Whisper-family under a name that never
 // says "whisper".
 export function dictionaryPromptLimit({ provider = "", endpoint = "", model = "" } = {}) {
-  if (provider === "groq" || endpoint.includes("api.groq.com")) return GROQ_PROMPT_CHARS;
+  if (provider === "groq" || matchesHost(endpoint, "api.groq.com")) return GROQ_PROMPT_CHARS;
   if (model.toLowerCase().startsWith("gpt-4o")) return TRANSCRIBE_PROMPT_CHARS;
   if (usesTranscriptionKeywords(model)) return TRANSCRIPTION_OVERFLOW_PROMPT_CHARS;
   return WHISPER_PROMPT_CHARS;
