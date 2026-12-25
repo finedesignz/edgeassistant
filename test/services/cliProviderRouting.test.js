@@ -132,7 +132,7 @@ test("the editor mounts the CLI picker only behind the scope allowlist", () => {
 test("the agent branch builds the CLI model with no tools and no key resolution", () => {
   const src = read("src/services/ReasoningService.ts");
   assert.match(src, /createCliChatModel\(cliSeatForProviderId\(provider\)!, model\)/);
-  assert.match(src, /tools: isCli \? undefined : tools \|\| undefined/);
+  assert.match(src, /if \(isCli\) tools = undefined;/);
   assert.match(src, /if \(isEnterprise \|\| isCli\) \{/);
   assert.match(src, /if \(isCliProviderId\(settings\.cleanupProvider\)\) return false;/);
 });

@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "./ui/useToast";
 import {
@@ -13,7 +13,12 @@ import {
 import { requestMeetingRecordingAutoEnd } from "../helpers/meetingRecordingSession";
 import logger from "../utils/logger";
 import { usePolicySnapshot } from "../hooks/usePolicy";
-import { isAudioFeatureAllowed } from "../stores/policyRules";
+import {
+  isAudioFeatureDenied,
+  isLocalChoiceRefusal,
+  LOCAL_MODEL_REFUSAL_MESSAGE_KEYS,
+} from "../stores/policyRules";
+import { providerErrorActions } from "../utils/describeProviderError";
 import { requestSignIn } from "../utils/requestSignIn";
 import { getTitaniumAuthState, useTitaniumAuth } from "../hooks/useTitaniumAuth";
 import {
@@ -35,7 +40,10 @@ const MEETING_ERROR_KEYS: Record<string, string> = {
   POLICY_MEETING_RECORDING_DISABLED: "notes.meeting.recordingDisabledByOrg",
   AUDIO_PURPOSE_REQUIRED: "notes.meeting.restrictedByOrg",
   POLICY_UNRESOLVABLE: "common.policyUnresolved",
-  // A running recording stopped because the policy couldn't be checked.
+  POLICY_MODEL_BLOCKED: LOCAL_MODEL_REFUSAL_MESSAGE_KEYS.POLICY_MODEL_BLOCKED,
+  POLICY_LOCAL_MODE_BLOCKED: LOCAL_MODEL_REFUSAL_MESSAGE_KEYS.POLICY_LOCAL_MODE_BLOCKED,
+  POLICY_APP_VERSION_BLOCKED: LOCAL_MODEL_REFUSAL_MESSAGE_KEYS.POLICY_APP_VERSION_BLOCKED,
+  // Main ended a running recording because the policy couldn't be checked.
   policyUnresolvedStop: "notes.meeting.stoppedPolicyUnresolved",
   // The main process ended the recording because it belonged to the previous account.
   accountChanged: "notes.meeting.stoppedAccountChanged",
@@ -55,7 +63,7 @@ export default function MeetingRecordingMount(): null {
   const { t } = useTranslation();
   const { toast, dismiss } = useToast();
   const policy = usePolicySnapshot();
-  const meetingAllowed = isAudioFeatureAllowed(policy, "meeting");
+  const meetingDenied = isAudioFeatureDenied(policy, "meeting");
   const isRecording = useMeetingRecordingStore((s) => s.isRecording);
   const isTranscribing = useMeetingRecordingStore((s) => s.isTranscribing);
   const error = useMeetingRecordingStore((s) => s.error);
@@ -67,8 +75,8 @@ export default function MeetingRecordingMount(): null {
   );
   const micCaptureStatus = useMeetingRecordingStore((s) => s.micCaptureStatus);
   useEffect(() => {
-    if (isRecording && !meetingAllowed) void stopRecordingForPolicy();
-  }, [isRecording, meetingAllowed]);
+    if (isRecording && meetingDenied) void stopRecordingForPolicy();
+  }, [isRecording, meetingDenied]);
   const {
     signIn: titaniumSignIn,
     signedIn: titaniumSignedIn,
@@ -127,8 +135,11 @@ export default function MeetingRecordingMount(): null {
       description: errorKey ? t(errorKey, { provider: argument }) : error,
       variant: "destructive",
       duration: needsSignIn || sentinel === "signInExpired" ? 8000 : undefined,
-      actions: needsSignIn ? [{ label: t("common.signIn"), onClick: signIn }] : undefined,
-      actionsAlign: needsSignIn ? "end" : undefined,
+      actions: needsSignIn
+        ? [{ label: t("common.signIn"), onClick: signIn }]
+        : isLocalChoiceRefusal(sentinel)
+          ? providerErrorActions({ settingsTarget: "noteRecording" }, t)
+          : undefined,
     });
     // errorNonce re-fires this toast when the same error repeats back-to-back.
   }, [error, errorNonce, toast, t, startTitaniumSignIn]);
@@ -152,7 +163,6 @@ export default function MeetingRecordingMount(): null {
       variant: "destructive",
       duration: 8000,
       actions: [{ label: t("common.signIn"), onClick: startTitaniumSignIn }],
-      actionsAlign: "end",
     });
   }, [
     titaniumSignedIn,
@@ -206,19 +216,18 @@ export default function MeetingRecordingMount(): null {
         title: t(`${key}.title`),
         description: t(`${key}.description`),
         duration: interruption.recovering ? 8000 : 0,
-        action:
+        actions:
           key === "notes.meeting.systemAudioStopped" && sessionId
-            ? createElement(
-                "button",
+            ? [
                 {
-                  type: "button",
-                  className: "text-xs text-primary underline hover:text-primary/80",
+                  label: t("notes.editor.stop"),
+                  // The warning closes once the recording stops, below.
+                  dismissOnClick: false,
                   onClick: async (): Promise<void> => {
                     await stopRecording(sessionId);
                   },
                 },
-                t("notes.editor.stop")
-              )
+              ]
             : undefined,
       });
       // The provider survives route changes. Keep its warning until the

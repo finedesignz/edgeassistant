@@ -30,4 +30,7 @@ export const CLOUD_ENABLED = Boolean(API_URL && AUTH_URL);
 export const TITANIUM_ENABLED = isTitaniumCloudEnabled(TITANIUM);
 export const REPO_URL = strip(fork.REPO_URL || "");
 export const COMMUNITY_URL = strip(fork.COMMUNITY_URL || "");
+// Whether the app takes model-list changes OpenWhispr publishes between releases. Off:
+// the bundled list ships with each release, so nothing upstream changes a running app.
+export const MODEL_REGISTRY_UPDATES = fork.MODEL_REGISTRY_UPDATES;
 export const URL_SCHEME = fork.URL_SCHEME;
