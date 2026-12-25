@@ -241,7 +241,9 @@ function createWorkspacePolicyManager({
       return;
     }
     const entry = { request, timer: null };
-    const delay = Math.max(0, delayMs);
+    // A timer can fire up to a millisecond before Date.now() catches up. The attempt would
+    // then be throttled, and its cached verdict saved over the one a removal is checked against.
+    const delay = Math.max(0, delayMs) + 1;
     entry.timer = setTimeout(() => {
       pendingRefreshes.delete(key);
       const token = tokenStore.getState()?.token;

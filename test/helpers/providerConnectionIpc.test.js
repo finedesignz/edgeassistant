@@ -15,6 +15,8 @@ const probes = [];
 const tokens = [];
 let probeAnswer = async () => ({ success: true });
 let tokenAnswer = async () => "token";
+let titaniumLicense = null;
+const OUR_STT = require("../../src/config/fork.config.json").DEFAULT_STT.baseUrl;
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), "provider-connection-ipc-"));
 
 const electronStub = {
@@ -91,6 +93,19 @@ Module._load = function loadWithMocks(request, parent, isMain) {
           probes.push(config);
           return probeAnswer(config, runPaidCheck);
         },
+      };
+    }
+    if (
+      ["./transcriptionAuth", "./titanium/titaniumHosts", "../config/forkConfig"].includes(request)
+    ) {
+      return originalLoad.call(this, request, parent, isMain);
+    }
+    if (request === "./titanium/titaniumIpc") {
+      return {
+        getTitaniumSession: () => null,
+        onTitaniumStateChanged: () => () => {},
+        titaniumServiceKeyFor: (url) =>
+          String(url || "").startsWith(OUR_STT) ? titaniumLicense : null,
       };
     }
     if (request === "./cortiAuth") {
@@ -221,4 +236,31 @@ test("Corti's own refusal and its no-verdict failures reach the panel, never rem
   } finally {
     tokenAnswer = async () => "token";
   }
+});
+
+test("a check of our own server uses the license, never a key saved for another one", async (t) => {
+  t.after(() => {
+    titaniumLicense = null;
+  });
+  const check = async (config) => {
+    probes.length = 0;
+    await handlers.get("test-provider-connection")({ sender: {} }, config);
+    return probes[0]?.apiKey;
+  };
+
+  titaniumLicense = "key/license.sig";
+  assert.equal(
+    await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-other-server" }),
+    "key/license.sig"
+  );
+  titaniumLicense = null;
+  assert.equal(await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-signed-out" }), "");
+  assert.equal(
+    await check({
+      provider: "custom",
+      baseUrl: "https://stt.example.test/v1",
+      apiKey: "sk-theirs",
+    }),
+    "sk-theirs"
+  );
 });

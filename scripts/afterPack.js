@@ -19,6 +19,7 @@ const path = require("path");
 const { Arch } = require("app-builder-lib");
 const { buildLinuxWrapperScript } = require("./lib/linux-launcher");
 const { signWindowsNativeModules } = require("./lib/windows-signatures");
+const { stripNodePtyPrebuilds } = require("./lib/node-pty-prebuilds");
 const {
   shouldVerifyLinuxSqliteBaseline,
   verifyLinuxSqliteBaseline,
@@ -534,6 +535,11 @@ function verifyRegistryPinned(argv, metadata, env = process.env) {
 exports.default = async function (context) {
   verifyRegistryPinned(process.argv, require("../src/models/registryMetadata.json"));
   stripOnnxruntimeBinaries(context);
+  stripNodePtyPrebuilds(
+    path.join(resolveResourcesDir(context), "app.asar.unpacked", "node_modules"),
+    context.electronPlatformName,
+    Arch[context.arch]
+  );
   wrapLinuxBinary(context);
   verifyMeetingAecHelper(context);
   prepareVoiceDependencies(context);
