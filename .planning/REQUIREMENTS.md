@@ -50,7 +50,7 @@
 - [ ] **FEAT-03**: Google and Microsoft calendar connect work in fork builds (our OAuth client ids supplied at build)
 - [ ] **FEAT-04**: Connector logins are keyed to the Titanium account (stable id, IDP-32) and connectors work when signed in on a paid plan
 - [ ] **FEAT-05**: Assistant capability messages tell users to sign in with Titanium (not OpenWhispr) and never offer an action the user can't take
-- [ ] **FEAT-06**: Dropped cloud features (sync, cloud search, referral, leaderboard, enterprise console, mobile sync, developer integrations) are hidden with no dead entry points
+- [x] **FEAT-06**: Dropped cloud features (sync, cloud search, referral, leaderboard, enterprise console, mobile sync, developer integrations) are hidden with no dead entry points
 
 ### Operations (OPS)
 
@@ -89,7 +89,7 @@
 | STT-03       | Phase 4 | Complete (PR #19 merged 2026-11-18): `stt.titaniumlabs.us` live with valid TLS, old Coolify host kept, saved-URL migration         |
 | STT-05..07   | Phase 5 | Planned (05-01, 05-02)                                                                                                              |
 | FEAT-01..03  | Phase 6 | Planned (06-01..06-04)                                                                                                              |
-| FEAT-04..06  | Phase 7 | Planned (07-01..07-03); FEAT-04 dependency IDP-32 merged (titanium-licensing PR #304, 2026-10-14)                                   |
+| FEAT-04..06  | Phase 7 | Merged (#21, gaps #28); FEAT-04 dependency IDP-32 merged (titanium-licensing PR #304, 2026-10-14)                                   |
 
 **Coverage:**
 

@@ -427,6 +427,9 @@ function buildChildEnv(seat, baseEnv = {}, opts = {}) {
   requireProvider(seat);
   const scrub = new Set(SCRUB_ENV_KEYS.map((k) => k.toLowerCase()));
   scrub.add(CLAUDE_TOKEN_ENV.toLowerCase());
+  // Inherited from PowerShell 7, it makes Windows PowerShell load modules it
+  // cannot run: Get-AuthenticodeSignature and Get-FileHash fail.
+  scrub.add("psmodulepath");
   const out = {};
   for (const [key, value] of Object.entries(baseEnv)) {
     if (value === undefined) continue;

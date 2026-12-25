@@ -433,8 +433,18 @@ async function checkDiskSpace(directory, requiredBytes) {
   }
 }
 
+// PowerShell also ends a single-quoted string at a curly quote (U+2018 to U+201B).
 function escapePowerShellSingleQuoted(value) {
-  return String(value).replace(/'/g, "''");
+  return String(value).replace(/['\u2018-\u201B]/g, "$&$&");
+}
+
+// Windows PowerShell inherits PSModulePath when the app was started from
+// PowerShell 7, loads that version's incompatible Archive module, and fails.
+// Without the variable it falls back to its own default module path.
+function windowsPowerShellEnv(env = process.env) {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => name.toLowerCase() !== "psmodulepath")
+  );
 }
 
 async function extractZipWindows(zipPath, destDir) {
@@ -445,15 +455,22 @@ async function extractZipWindows(zipPath, destDir) {
     debugLogger.info("tar extraction failed, trying PowerShell", { error: error.message });
   }
 
+  // Expand-Archive reports some failures as non-terminating errors, which exit 0.
   const command =
+    "$ErrorActionPreference = 'Stop'; " +
     `Expand-Archive -Force -LiteralPath '${escapePowerShellSingleQuoted(zipPath)}' ` +
     `-DestinationPath '${escapePowerShellSingleQuoted(destDir)}'`;
 
   return new Promise((resolve, reject) => {
-    execFile("powershell", ["-NoProfile", "-Command", command], (psError) => {
-      if (psError) reject(new Error(`Zip extraction failed: ${psError.message}`));
-      else resolve();
-    });
+    execFile(
+      "powershell",
+      ["-NoProfile", "-Command", command],
+      { env: windowsPowerShellEnv() },
+      (psError) => {
+        if (psError) reject(new Error(`Zip extraction failed: ${psError.message}`));
+        else resolve();
+      }
+    );
   });
 }
 

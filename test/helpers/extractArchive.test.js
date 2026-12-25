@@ -159,7 +159,7 @@ test("extractArchive falls back to PowerShell when Windows tar rejects a zip arc
   const systemTarCalls = [];
 
   Object.defineProperty(process, "platform", { value: "win32" });
-  cp.execFile = (command, args, callback) => {
+  cp.execFile = (command, args, options, callback) => {
     execCalls.push({ command, args });
     callback(null);
   };
@@ -182,7 +182,7 @@ test("extractArchive falls back to PowerShell when Windows tar rejects a zip arc
         args: [
           "-NoProfile",
           "-Command",
-          "Expand-Archive -Force -LiteralPath 'C:\\cache\\binary.zip' -DestinationPath 'C:\\cache\\extract'",
+          "$ErrorActionPreference = 'Stop'; Expand-Archive -Force -LiteralPath 'C:\\cache\\binary.zip' -DestinationPath 'C:\\cache\\extract'",
         ],
       },
     ]);
@@ -199,7 +199,7 @@ test("extractArchive PowerShell fallback quotes apostrophe paths safely", async 
   const execCalls = [];
 
   Object.defineProperty(process, "platform", { value: "win32" });
-  cp.execFile = (command, args, callback) => {
+  cp.execFile = (command, args, options, callback) => {
     execCalls.push({ command, args });
     callback(null);
   };
@@ -219,7 +219,7 @@ test("extractArchive PowerShell fallback quotes apostrophe paths safely", async 
     assert.deepEqual(execCalls[0].args, [
       "-NoProfile",
       "-Command",
-      "Expand-Archive -Force -LiteralPath 'C:\\Users\\O''Brien\\cache\\binary.zip' -DestinationPath 'C:\\Users\\O''Brien\\cache\\extract'",
+      "$ErrorActionPreference = 'Stop'; Expand-Archive -Force -LiteralPath 'C:\\Users\\O''Brien\\cache\\binary.zip' -DestinationPath 'C:\\Users\\O''Brien\\cache\\extract'",
     ]);
   } finally {
     cp.execFile = originalExecFile;
@@ -228,15 +228,76 @@ test("extractArchive PowerShell fallback quotes apostrophe paths safely", async 
   }
 });
 
+// PowerShell ends a single-quoted string at a curly quote too.
+test("extractArchive PowerShell fallback escapes every quote PowerShell treats as single", async () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  const originalExecFile = cp.execFile;
+  let command;
+
+  Object.defineProperty(process, "platform", { value: "win32" });
+  cp.execFile = (_command, args, options, callback) => {
+    command = args.at(-1);
+    callback(null);
+  };
+  const { extractArchive } = freshRequire({
+    runSystemTar: async () => {
+      throw new Error("tar extraction timed out");
+    },
+  });
+
+  try {
+    await extractArchive("C:\\a\u2018b\u2019c\u201Ad\u201Be'f.zip", "C:\\out");
+    assert.ok(
+      command.includes("'C:\\a\u2018\u2018b\u2019\u2019c\u201A\u201Ad\u201B\u201Be''f.zip'"),
+      command
+    );
+  } finally {
+    cp.execFile = originalExecFile;
+    Object.defineProperty(process, "platform", originalPlatform);
+    delete require.cache[downloadUtilsPath];
+  }
+});
+
+test("extractArchive PowerShell fallback drops an inherited PSModulePath", async () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  const originalExecFile = cp.execFile;
+  const originalEnv = process.env;
+  let env;
+
+  Object.defineProperty(process, "platform", { value: "win32" });
+  process.env = {
+    PATH: "C:\\Windows",
+    SystemRoot: "C:\\Windows",
+    PSModulePath: "C:\\Program Files\\PowerShell\\7\\Modules",
+    PSMODULEPATH: "C:\\Program Files\\PowerShell\\7\\Modules",
+  };
+  cp.execFile = (command, args, options, callback) => {
+    env = options.env;
+    callback(null);
+  };
+  const { extractArchive } = freshRequire({
+    runSystemTar: async () => {
+      throw new Error("tar extraction timed out");
+    },
+  });
+
+  try {
+    await extractArchive("C:\\cache\\binary.zip", "C:\\cache\\extract");
+    assert.deepEqual(env, { PATH: "C:\\Windows", SystemRoot: "C:\\Windows" });
+  } finally {
+    cp.execFile = originalExecFile;
+    process.env = originalEnv;
+    Object.defineProperty(process, "platform", originalPlatform);
+    delete require.cache[downloadUtilsPath];
+  }
+});
+
 test(
-  "extractArchive PowerShell fallback extracts a zip under apostrophe paths",
+  "extractArchive PowerShell fallback rejects a corrupt zip",
   { skip: process.platform !== "win32" },
   async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "O'Brien-extract-"));
-    const zipPath = writeZip(tmp, "binary.zip", Buffer.from(ZIP_FIXTURE_B64, "base64"));
-    const dest = path.join(tmp, "out");
-    fs.mkdirSync(dest);
-
+    const tmp = makeTmpDir();
+    const zipPath = writeZip(tmp, "broken.zip", Buffer.from("not a zip"));
     const { extractArchive } = freshRequire({
       runSystemTar: async () => {
         throw new Error("tar extraction timed out");
@@ -244,12 +305,38 @@ test(
     });
 
     try {
-      await extractArchive(zipPath, dest);
-      const content = fs.readFileSync(path.join(dest, "test-file.txt"), "utf8");
-      assert.equal(content.trim(), "hello from test");
+      await assert.rejects(extractArchive(zipPath, path.join(tmp, "out")), /Zip extraction failed/);
     } finally {
       delete require.cache[downloadUtilsPath];
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
 );
+
+for (const apostrophe of ["'", "\u2018", "\u2019", "\u201A", "\u201B"]) {
+  test(
+    `extractArchive PowerShell fallback extracts a zip under a path with ${apostrophe}`,
+    { skip: process.platform !== "win32" },
+    async () => {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `O${apostrophe}Brien-extract-`));
+      const zipPath = writeZip(tmp, "binary.zip", Buffer.from(ZIP_FIXTURE_B64, "base64"));
+      const dest = path.join(tmp, "out");
+      fs.mkdirSync(dest);
+
+      const { extractArchive } = freshRequire({
+        runSystemTar: async () => {
+          throw new Error("tar extraction timed out");
+        },
+      });
+
+      try {
+        await extractArchive(zipPath, dest);
+        const content = fs.readFileSync(path.join(dest, "test-file.txt"), "utf8");
+        assert.equal(content.trim(), "hello from test");
+      } finally {
+        delete require.cache[downloadUtilsPath];
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    }
+  );
+}
