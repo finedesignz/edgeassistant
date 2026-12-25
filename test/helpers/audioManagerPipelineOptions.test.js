@@ -292,7 +292,7 @@ test("combined cleanup options carry shared words in sharedDictionary only when 
     sharedDictionaryHints: { space: ["Kube"], workspace: ["orukeet", "Acme"] },
   });
   assert.deepEqual(manager.getPipelineCleanupOptions(useSettingsStore.getState()), {
-    agentName: "OpenWhispr",
+    agentName: BRAND_NAME,
     customDictionary: ["Orukeet"],
     sharedDictionary: ["Kube", "Acme"],
     customPrompt: good.customPrompts.cleanup,
@@ -305,7 +305,7 @@ test("combined cleanup options carry shared words in sharedDictionary only when 
   assert.equal(
     JSON.stringify(personalOnly),
     JSON.stringify({
-      agentName: "OpenWhispr",
+      agentName: BRAND_NAME,
       customDictionary: ["Orukeet"],
       customPrompt: good.customPrompts.cleanup,
       language: "en",
