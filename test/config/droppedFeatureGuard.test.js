@@ -59,7 +59,7 @@ const MOUNT_SITES = [
     anchor: 'label={t("settingsPage.privacy.insightsSync")}',
   },
   {
-    file: "src/components/SettingsPage.tsx",
+    file: "src/components/settings/WorkspaceBillingCard.tsx",
     id: "enterpriseCheckout",
     anchor: "<EnterpriseCheckoutDialog",
   },

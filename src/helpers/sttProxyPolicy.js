@@ -4,6 +4,8 @@
 // headers (including on 401/4xx). The main process uploads instead; this module
 // holds the Electron-free checks and shaping so they can be unit tested.
 
+const { parseSelfHostedSttHeaders, selfHostedSttRequest } = require("./selfHostedSttHeaders");
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // Only the credential headers the renderer legitimately sets for an STT upload.
@@ -35,6 +37,14 @@ function pickRequestHeaders(headers) {
   return picked;
 }
 
+// A self-hosted server also gets the user's saved custom headers. Main reads them from its
+// own store, so the allowlist above stays closed to whatever the renderer sends.
+function uploadRequest({ headers, selfHosted }, savedHeaders) {
+  const auth = pickRequestHeaders(headers);
+  if (!selfHosted) return { headers: auth, redirect: "follow" };
+  return selfHostedSttRequest(parseSelfHostedSttHeaders(savedHeaders).dictation, auth);
+}
+
 function pickFormFields(fields) {
   if (!Array.isArray(fields)) return [];
   return fields.filter(
@@ -60,6 +70,7 @@ function shapeProxyResponse({ status, statusText, headers, body }) {
 module.exports = {
   isAllowedSttTarget,
   pickRequestHeaders,
+  uploadRequest,
   pickFormFields,
   shapeProxyResponse,
 };

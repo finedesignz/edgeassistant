@@ -46,3 +46,27 @@ test("shapes responses and nulls bodies for null-body statuses", () => {
   assert.equal(shapeProxyResponse({ status: 204, body: "x" }).body, null);
   assert.equal(shapeProxyResponse({ status: 422 }).body, "");
 });
+
+test("a self-hosted upload carries the saved custom headers and refuses redirects", () => {
+  const { uploadRequest } = require("../../src/helpers/sttProxyPolicy");
+  const saved = JSON.stringify({
+    dictation: [{ name: "X-Gateway-Token", value: "abc" }],
+    upload: [{ name: "X-Upload-Only", value: "no" }],
+  });
+  const headers = { Authorization: "Bearer key", "X-Renderer": "dropped" };
+
+  assert.deepEqual(uploadRequest({ headers, selfHosted: true }, saved), {
+    headers: { authorization: "Bearer key", "x-gateway-token": "abc" },
+    redirect: "error",
+  });
+  assert.equal(uploadRequest({ headers, selfHosted: true }, "").redirect, "follow");
+});
+
+test("a custom provider upload never receives the self-hosted headers", () => {
+  const { uploadRequest } = require("../../src/helpers/sttProxyPolicy");
+  const saved = JSON.stringify({ dictation: [{ name: "X-Gateway-Token", value: "abc" }] });
+  assert.deepEqual(uploadRequest({ headers: { Authorization: "Bearer key" } }, saved), {
+    headers: { Authorization: "Bearer key" },
+    redirect: "follow",
+  });
+});

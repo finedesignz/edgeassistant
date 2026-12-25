@@ -1,21 +1,24 @@
 import React, { useState } from "react";
-import { SITE_URL } from "../../config/forkRuntime";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "../icons";
 import { Button } from "../ui/button";
+import { cn } from "../lib/utils";
 import { useToast } from "../ui/useToast";
 import { openAdminConsole } from "../../lib/auth";
+import { CONTACT_SALES_URL } from "../../lib/contactSales";
 import type { WorkspacePlanAction } from "../../lib/workspaceBilling";
 import { useBillingRefreshOnReturn } from "../../hooks/useBillingRefreshOnReturn";
 import { WorkspacesService } from "../../services/WorkspacesService";
 import { useWorkspaceStore } from "../../stores/workspaceStore";
 
-const CONTACT_SALES_URL = `${SITE_URL}/contact-sales`;
-
 interface Props {
   action: WorkspacePlanAction;
   label: string;
-  variant?: "default" | "outline";
+  variant?: "default" | "outline" | "ghost";
+  /** Replaces the default compact sizing; merged over the variant's classes. */
+  className?: string;
+  /** Sizes the spinner to the button it replaces the label in. */
+  spinnerClassName?: string;
   onRefreshEntitlement?: () => Promise<void>;
 }
 
@@ -29,6 +32,8 @@ export function WorkspacePlanActionButton({
   action,
   label,
   variant = "outline",
+  className = "w-full h-6 text-[10px]",
+  spinnerClassName,
   onRefreshEntitlement,
 }: Props): React.ReactElement {
   const { t } = useTranslation();
@@ -68,9 +73,9 @@ export function WorkspacePlanActionButton({
       disabled={opening}
       variant={variant}
       size="sm"
-      className="w-full h-6 text-[10px]"
+      className={className}
     >
-      {opening ? <Loader2 size={10} className="animate-spin" /> : label}
+      {opening ? <Loader2 size={10} className={cn("animate-spin", spinnerClassName)} /> : label}
     </Button>
   );
 }

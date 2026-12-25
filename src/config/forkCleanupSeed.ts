@@ -24,6 +24,7 @@ const API_KEY_FIELDS: Record<keyof ApiKeySettings, true> = {
   tinfoilApiKey: true,
   deepgramApiKey: true,
   assemblyaiApiKey: true,
+  elevenlabsApiKey: true,
   customTranscriptionApiKey: true,
   cleanupCustomApiKey: true,
 };
