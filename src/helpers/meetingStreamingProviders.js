@@ -6,6 +6,7 @@ const ElevenLabsStreaming = require("./elevenLabsStreaming");
 const { TinfoilRealtimeStreaming } = require("./tinfoilRealtimeStreaming");
 const SttApiStreaming = require("./sttApiStreaming");
 const { createHash } = require("node:crypto");
+const { SAVED_KEY_PROVIDERS } = require("./productPolicy");
 
 const STREAMING_CLIENT_BY_PROVIDER = {
   "openai-realtime": OpenAIRealtimeStreaming,
@@ -27,9 +28,6 @@ const getMeetingStreamingClient = (provider) => {
   if (!StreamingClient) throw new Error(`Unsupported meeting streaming provider: ${provider}`);
   return StreamingClient;
 };
-
-// These authenticate with saved credentials whatever the mode says.
-const SAVED_KEY_PROVIDERS = new Set(["corti-realtime", "tinfoil-realtime", "elevenlabs-realtime"]);
 
 // Authenticates with the Titanium license only (see realtimeTokenProviders.js),
 // never a saved BYOK key, so key saves never make its connection stale.
@@ -98,7 +96,6 @@ const isSttApiConnectionKey = (connectionKey) => {
 module.exports = {
   STREAMING_CLIENT_BY_PROVIDER,
   ALLOWED_MEETING_PROVIDERS,
-  SAVED_KEY_PROVIDERS,
   getMeetingStreamingClient,
   getMeetingConnectionKey,
   licenseFingerprint,
