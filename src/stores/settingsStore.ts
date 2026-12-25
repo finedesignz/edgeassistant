@@ -130,8 +130,6 @@ export const LLM_POLICY_PROVIDER_IDS = [
   ...modelRegistryData.cloudProviders.map((provider) => provider.id),
   "openrouter",
   "custom",
-  // Fork: subscription CLI seats. Last, so a blocked provider never falls back to one first.
-  ...LLM_CLI_PROVIDERS.map((provider) => provider.id),
 ] as const;
 
 // Azure and Vertex remain intentionally unavailable in the desktop picker.
@@ -161,7 +159,9 @@ const MEETING_TRANSCRIPTION_POLICY_CATALOG = {
 
 const LLM_POLICY_CATALOG = {
   modes: ["openwhispr", "providers", "local", "self-hosted", "enterprise"] as const,
-  byokProviders: LLM_POLICY_PROVIDER_IDS,
+  // Fork: subscription CLI seats hold no key, so they stay out of the picker's list. They come
+  // last, so a blocked provider never falls back to one while another is allowed.
+  byokProviders: [...LLM_POLICY_PROVIDER_IDS, ...LLM_CLI_PROVIDERS.map((provider) => provider.id)],
   enterpriseProviders: LLM_ENTERPRISE_POLICY_PROVIDER_IDS,
 };
 
