@@ -1,4 +1,5 @@
 const { net } = require("electron");
+const { BRAND_NAME } = require("../config/forkConfig");
 const { runOAuthLoopbackFlow, OAuthFlowError } = require("./oauthLoopbackFlow");
 const { calendarResultPage, defaultI18n } = require("./calendarOAuthResultPage");
 const { isClientIdConfigured, assertClientIdConfigured } = require("./calendarOAuthConfig");
@@ -26,10 +27,14 @@ class GoogleCalendarOAuth {
     return process.env.GOOGLE_CALENDAR_CLIENT_SECRET;
   }
 
-  startOAuthFlow() {
+  // The login belongs to the account signed in when the connect started; one
+  // that finishes after a sign-out or account switch is dropped unsaved.
+  startOAuthFlow({ signal } = {}) {
     // Never open the browser on a client_id=undefined URL.
     assertClientIdConfigured(this.getClientId(), "GOOGLE_CALENDAR_CLIENT_ID");
+    const accountId = this.databaseManager.activeAccountId ?? null;
     return runOAuthLoopbackFlow({
+      signal,
       errorParam: "gcal_error",
       renderResultPage: ({ ok }) => calendarResultPage({ i18n: this.i18n || defaultI18n() }, ok),
       buildAuthUrl: (redirectUri, state, codeChallenge) => {
@@ -47,7 +52,8 @@ class GoogleCalendarOAuth {
         return `${GOOGLE_AUTH_URL}?${params.toString()}`;
       },
       handleCallback: async (code, redirectUri, codeVerifier) => {
-        const tokenData = await this.exchangeCodeForTokens(code, redirectUri, codeVerifier);
+        const tokenData = await this.exchangeCodeForTokens(code, redirectUri, codeVerifier, signal);
+        signal?.throwIfAborted();
 
         if (tokenData.error) {
           throw new OAuthFlowError(
@@ -73,12 +79,19 @@ class GoogleCalendarOAuth {
           );
         }
 
+        if ((this.databaseManager.activeAccountId ?? null) !== accountId) {
+          throw new OAuthFlowError(
+            "account_changed",
+            `The ${BRAND_NAME} account changed before the calendar connected`
+          );
+        }
         this.databaseManager.saveGoogleTokens({
           google_email: email,
           access_token: tokenData.access_token,
           refresh_token: tokenData.refresh_token,
           expires_at: Date.now() + tokenData.expires_in * 1000,
           scope: tokenData.scope || CALENDAR_SCOPE,
+          account_id: accountId,
         });
 
         return { success: true, email };
@@ -86,7 +99,7 @@ class GoogleCalendarOAuth {
     });
   }
 
-  async exchangeCodeForTokens(code, redirectUri, codeVerifier) {
+  async exchangeCodeForTokens(code, redirectUri, codeVerifier, signal) {
     const body = new URLSearchParams({
       code,
       client_id: this.getClientId(),
@@ -96,7 +109,7 @@ class GoogleCalendarOAuth {
       code_verifier: codeVerifier,
     }).toString();
 
-    return this._httpsPost(GOOGLE_TOKEN_URL, body);
+    return this._httpsPost(GOOGLE_TOKEN_URL, body, signal);
   }
 
   async refreshAccessToken(refreshToken) {
@@ -125,13 +138,13 @@ class GoogleCalendarOAuth {
       }
 
       const newExpiresAt = Date.now() + refreshed.expires_in * 1000;
-      this.databaseManager.saveGoogleTokens({
-        google_email: tokens.google_email,
+      const result = this.databaseManager.updateGoogleTokens(tokens.id, {
         access_token: refreshed.access_token,
         refresh_token: tokens.refresh_token,
         expires_at: newExpiresAt,
         scope: tokens.scope,
       });
+      if (!result.success) throw new Error("Google Calendar login changed during refresh");
 
       return refreshed.access_token;
     }
@@ -148,12 +161,14 @@ class GoogleCalendarOAuth {
     }
   }
 
-  async _httpsPost(urlString, body) {
+  async _httpsPost(urlString, body, signal) {
     const response = await net.fetch(urlString, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
-      signal: AbortSignal.timeout(10000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+        : AbortSignal.timeout(10000),
       useSessionCookies: false,
     });
     const text = await response.text();

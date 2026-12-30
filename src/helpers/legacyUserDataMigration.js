@@ -8,6 +8,7 @@
 // that live under userData. The legacy folder is never modified, so OpenWhispr keeps
 // working side by side. Models live in ~/.cache/openwhispr and need no copy.
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const MARKER = ".migrated-from.json";
@@ -32,20 +33,47 @@ const SKIP_NAMES = new Set([
   "logs",
 ]);
 
+// The newest legacy folder, null when there is none, undefined when one could not be read.
 function newestLegacyDir(appDataDir, legacyNames, fsImpl) {
   let best = null;
+  let unreadable = false;
   for (const name of legacyNames || []) {
     const dir = path.join(appDataDir, name);
     let stat;
     try {
       stat = fsImpl.statSync(dir);
-    } catch {
+    } catch (error) {
+      if (error?.code !== "ENOENT") unreadable = true;
       continue;
     }
     if (!stat.isDirectory()) continue;
     if (!best || stat.mtimeMs > best.mtimeMs) best = { dir, name, mtimeMs: stat.mtimeMs };
   }
-  return best;
+  return best ?? (unreadable ? undefined : null);
+}
+
+// This runs before the app takes its single-instance lock, so a second launch (a sign-in
+// link, a tray command) gets here while the first still uses the profile. On macOS and
+// Linux Chromium keeps the lock as a link named <host>-<pid>; Windows refuses the rename.
+function profileInUse(dir, fsImpl) {
+  if (process.platform === "win32") return false;
+  let owner;
+  try {
+    owner = fsImpl.readlinkSync(path.join(dir, "SingletonLock"));
+  } catch (error) {
+    // Only a missing lock shows that nothing runs.
+    return error.code !== "ENOENT";
+  }
+  try {
+    const [, host, pid] = /^(.*)-(\d+)$/.exec(owner) || [];
+    // Another machine's lock, on a shared home folder, cannot be checked. If it is stale
+    // the app replaces it when it starts, and the launch after that retries.
+    if (host !== os.hostname()) return true;
+    process.kill(Number(pid), 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
 }
 
 /**
@@ -62,26 +90,37 @@ function migrateLegacyUserData({
 }) {
   if (!appDataDir || !targetDir) return { migrated: false, reason: "no_paths" };
   const pendingFlag = `${targetDir}${PENDING_SUFFIX}`;
-  if (fsImpl.existsSync(targetDir)) {
-    // A previous launch's copy failed and the app then started with a fresh profile.
-    // Retry: set that fresh profile aside (never delete it) and migrate again.
-    if (!fsImpl.existsSync(pendingFlag) || fsImpl.existsSync(path.join(targetDir, MARKER))) {
-      return { migrated: false, reason: "target_exists" };
-    }
-    try {
-      fsImpl.renameSync(targetDir, `${targetDir}.unmigrated-${now().getTime()}`);
-    } catch (error) {
-      return { migrated: false, reason: "copy_failed", error: error?.message };
-    }
+  // A previous launch's copy failed and the app then started with a fresh profile: retry.
+  const isRetry = fsImpl.existsSync(targetDir);
+  if (
+    isRetry &&
+    (!fsImpl.existsSync(pendingFlag) || fsImpl.existsSync(path.join(targetDir, MARKER)))
+  ) {
+    return { migrated: false, reason: "target_exists" };
   }
+  if (isRetry && profileInUse(targetDir, fsImpl)) return { migrated: false, reason: "in_use" };
 
   const legacy = newestLegacyDir(appDataDir, legacyNames, fsImpl);
-  if (!legacy) return { migrated: false, reason: "no_legacy" };
+  if (legacy === undefined) {
+    // Present but unreadable (locked, permissions): the next launch tries again.
+    const error = "legacy folder could not be read";
+    try {
+      fsImpl.writeFileSync(pendingFlag, JSON.stringify({ error }));
+    } catch {}
+    return { migrated: false, reason: "copy_failed", error };
+  }
+  if (!legacy) {
+    try {
+      fsImpl.rmSync(pendingFlag, { force: true });
+    } catch {}
+    return { migrated: false, reason: "no_legacy" };
+  }
   if (path.resolve(legacy.dir) === path.resolve(targetDir)) {
     return { migrated: false, reason: "same_dir" };
   }
 
   const staging = `${targetDir}.migrating`;
+  let setAside = null;
   try {
     fsImpl.rmSync(staging, { recursive: true, force: true });
     fsImpl.cpSync(legacy.dir, staging, {
@@ -95,12 +134,28 @@ function migrateLegacyUserData({
       JSON.stringify({ from: legacy.dir, at: now().toISOString() }, null, 2)
     );
     // Rename last, so a crash mid-copy never leaves a half-migrated profile in place.
+    // The profile in use is set aside (never deleted) only once its replacement is ready.
+    if (isRetry) {
+      // The copy can take minutes: the app may have started meanwhile.
+      if (profileInUse(targetDir, fsImpl)) {
+        fsImpl.rmSync(staging, { recursive: true, force: true });
+        return { migrated: false, reason: "in_use" };
+      }
+      const aside = `${targetDir}.unmigrated-${now().getTime()}`;
+      fsImpl.renameSync(targetDir, aside);
+      setAside = aside;
+    }
     fsImpl.renameSync(staging, targetDir);
     try {
       fsImpl.rmSync(pendingFlag, { force: true });
     } catch {}
     return { migrated: true, from: legacy.dir };
   } catch (error) {
+    if (setAside) {
+      try {
+        fsImpl.renameSync(setAside, targetDir);
+      } catch {}
+    }
     try {
       fsImpl.rmSync(staging, { recursive: true, force: true });
     } catch {}

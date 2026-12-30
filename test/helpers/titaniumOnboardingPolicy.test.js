@@ -288,3 +288,98 @@ test("selecting EdgeAssistant cloud through the real store resolves the route to
   assert.equal(after.remoteTranscriptionUrl, "");
   assert.ok(resolveTranscriptionRoute({ settings: after }).endpoint.startsWith(stt.baseUrl));
 });
+
+test("selecting EdgeAssistant cloud moves note recording and uploads to it from any earlier provider", async (t) => {
+  const { storage } = installBrowserGlobals(t);
+  const vite = await createRendererServer(t, { cachePrefix: "openwhispr-titanium-meeting-test-" });
+  const { titaniumEngineSettings } = await load();
+  const { DEFAULT_STT: stt } = require("../../src/config/fork.config.json");
+  const earlier = {
+    local: { meetingTranscriptionMode: "local", meetingUseLocalWhisper: "true" },
+    openai: {
+      meetingTranscriptionMode: "providers",
+      meetingCloudTranscriptionMode: "byok",
+      meetingCloudTranscriptionProvider: "openai",
+      meetingCloudTranscriptionBaseUrl: "https://api.openai.com/v1",
+    },
+    "another server": {
+      meetingTranscriptionMode: "self-hosted",
+      meetingRemoteTranscriptionUrl: "https://old.example.com/v1",
+      uploadTranscriptionMode: "self-hosted",
+      uploadCloudTranscriptionBaseUrl: "https://old.example.com/v1",
+    },
+  };
+  for (const [name, seed] of Object.entries(earlier)) {
+    await t.test(`from ${name}`, async () => {
+      storage.clear();
+      for (const [key, value] of Object.entries(seed)) storage.setItem(key, value);
+      storage.setItem("meetingFollowsTranscription", "false");
+      vite.moduleGraph.invalidateAll();
+      const {
+        useSettingsStore,
+        selectResolvedMeetingTranscription,
+        selectResolvedUploadTranscription,
+      } = await vite.ssrLoadModule("/stores/settingsStore.ts");
+      useSettingsStore.getState().setCloudTranscriptionForAllScopes(titaniumEngineSettings(stt));
+      const meeting = selectResolvedMeetingTranscription(useSettingsStore.getState());
+      assert.equal(meeting.transcriptionMode, "self-hosted");
+      assert.equal(meeting.useLocalWhisper, false);
+      assert.equal(meeting.cloudTranscriptionProvider, "custom");
+      assert.equal(meeting.cloudTranscriptionBaseUrl, stt.baseUrl);
+      assert.equal(meeting.remoteTranscriptionUrl, "");
+
+      // Leaving the tab clears dictation's address only; uploads and meetings keep working.
+      useSettingsStore.getState().setCloudTranscriptionBaseUrl("");
+      const after = useSettingsStore.getState();
+      const upload = selectResolvedUploadTranscription(after);
+      assert.equal(upload.transcriptionMode, "self-hosted");
+      assert.equal(upload.cloudTranscriptionBaseUrl, stt.baseUrl);
+      assert.equal(
+        selectResolvedMeetingTranscription(after).cloudTranscriptionBaseUrl,
+        stt.baseUrl
+      );
+    });
+  }
+});
+
+test("every specific sign-in error has a message, anything else reads as generic", async () => {
+  const { titaniumErrorKey } = await load();
+  const { errors } = require("../../src/locales/en/translation.json").titaniumAccount;
+  for (const code of Object.keys(errors)) {
+    assert.equal(titaniumErrorKey(code), `titaniumAccount.errors.${code}`);
+  }
+  assert.ok(errors.browser_open_failed);
+  assert.equal(titaniumErrorKey("exchange_http_500"), "titaniumAccount.errors.generic");
+  assert.equal(titaniumErrorKey(null), null);
+  assert.equal(titaniumErrorKey(undefined), null);
+});
+
+test("a sign-in watch follows one attempt and reports each failure once", async () => {
+  const { watchTitaniumSignIn, stepSignInWatch } =
+    await import("../../src/helpers/titanium/titaniumOnboardingPolicy.js");
+  const before = { signedIn: true, signedInAt: "a", pending: false, attempt: 4, error: "old" };
+  const run = (states) => {
+    let watch = watchTitaniumSignIn(before);
+    const failures = [];
+    for (const state of states) {
+      const next = stepSignInWatch(watch, { ...before, error: null, attempt: 5, ...state });
+      watch = next.watch;
+      failures.push(next.failure);
+    }
+    return { failures, over: watch === null };
+  };
+  const mismatch = { pending: true, error: "state_mismatch" };
+
+  assert.deepEqual(run([before]), { failures: [null], over: false }, "not begun yet");
+  assert.deepEqual(run([{ pending: true }]), { failures: [null], over: false });
+  assert.deepEqual(run([{ error: "x" }, { error: "x" }]), { failures: ["x", null], over: true });
+  assert.deepEqual(run([mismatch, mismatch, { error: "x" }]), {
+    failures: ["state_mismatch", null, "x"],
+    over: true,
+  });
+  assert.deepEqual(run([{ signedInAt: "b" }]), { failures: [null], over: true });
+  assert.deepEqual(run([{ pending: true }, { attempt: 6, error: "x" }]), {
+    failures: [null, null],
+    over: true,
+  });
+});

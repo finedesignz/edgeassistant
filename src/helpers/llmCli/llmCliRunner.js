@@ -2,12 +2,12 @@
 // side effect (spawn, fs, tree kill, exe resolution, token lookup) is injected,
 // so tests drive it with a fake CLI. Decisions (argv, env, parsers, timeouts,
 // redaction) come from ../llmCliProviders.
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const nodeFs = require("fs");
 const { spawn: nodeSpawn } = require("child_process");
 const policy = require("../llmCliProviders");
+const { getUserTempDir } = require("../safeTempDir");
 
 const STDOUT_CAP = 2 * 1024 * 1024;
 const STDERR_CAP = 8 * 1024;
@@ -58,7 +58,7 @@ function appendCapped(current, chunk, cap) {
 function createRunner({
   spawn = nodeSpawn,
   fs = nodeFs,
-  tmpDir = path.join(os.tmpdir(), "openwhispr-llm-cli"),
+  tmpDir = null,
   log = () => {},
   killTree = defaultKillTree,
   platform = process.platform,
@@ -123,8 +123,10 @@ function createRunner({
       // Last checkpoint before the synchronous path to spawn().
       if (cancelled) return fail("killed", "cancelled");
 
-      fs.mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
-      runDir = fs.mkdtempSync(path.join(tmpDir, "run-"));
+      // Prompts and answers land here, so never in a directory another account made.
+      const runsDir = tmpDir || path.join(getUserTempDir(), "openwhispr-llm-cli");
+      fs.mkdirSync(runsDir, { recursive: true, mode: 0o700 });
+      runDir = fs.mkdtempSync(path.join(runsDir, "run-"));
       const argvOpts = { model: modelId, prompt: promptText };
       let outputFile = null;
       if (seat === "codex") {

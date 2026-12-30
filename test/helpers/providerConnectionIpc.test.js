@@ -1,4 +1,6 @@
+const { withDevicePolicy } = require("./harness/devicePolicy");
 const test = require("node:test");
+const { disposeIpcServices } = require("./harness/ipcServices");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const Module = require("node:module");
@@ -13,6 +15,8 @@ const probes = [];
 const tokens = [];
 let probeAnswer = async () => ({ success: true });
 let tokenAnswer = async () => "token";
+let titaniumLicense = null;
+const OUR_STT = require("../../src/config/fork.config.json").DEFAULT_STT.baseUrl;
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), "provider-connection-ipc-"));
 
 const electronStub = {
@@ -65,6 +69,19 @@ function anything() {
 Module._load = function loadWithMocks(request, parent, isMain) {
   if (request === "electron") return electronStub;
   if (parent?.filename === handlersModulePath) {
+    if (request === "./tokenStore")
+      return { get: () => null, getState: () => ({ token: null, generation: 0 }) };
+    if (
+      [
+        "./effectivePolicyManager",
+        "./productPolicy",
+        "./devicePolicyNetwork",
+        "./workspacePolicyManager",
+        // The real service owns the SQLite handle opened by setupHandlers.
+        "./metaActivation",
+      ].includes(request)
+    )
+      return originalLoad.call(this, request, parent, isMain);
     if (request === "./connectionCheckCache" || request === "./paidKeyCheck") {
       return originalLoad.call(this, request, parent, isMain);
     }
@@ -76,6 +93,19 @@ Module._load = function loadWithMocks(request, parent, isMain) {
           probes.push(config);
           return probeAnswer(config, runPaidCheck);
         },
+      };
+    }
+    if (
+      ["./transcriptionAuth", "./titanium/titaniumHosts", "../config/forkConfig"].includes(request)
+    ) {
+      return originalLoad.call(this, request, parent, isMain);
+    }
+    if (request === "./titanium/titaniumIpc") {
+      return {
+        getTitaniumSession: () => null,
+        onTitaniumStateChanged: () => () => {},
+        titaniumServiceKeyFor: (url) =>
+          String(url || "").startsWith(OUR_STT) ? titaniumLicense : null,
       };
     }
     if (request === "./cortiAuth") {
@@ -91,17 +121,24 @@ Module._load = function loadWithMocks(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
+const target = {};
+
 test.before(() => {
   delete require.cache[handlersModulePath];
   const IPCHandlers = require(handlersModulePath);
   const Ctor = IPCHandlers.default || IPCHandlers;
   Ctor.prototype.setupHandlers.call(
-    new Proxy({}, { get: (value, property) => (property in value ? value[property] : anything()) })
+    withDevicePolicy(
+      new Proxy(target, {
+        get: (value, property) => (property in value ? value[property] : anything()),
+      })
+    )
   );
   assert.ok(handlers.get("test-provider-connection"));
 });
 
 test.after(() => {
+  disposeIpcServices(target);
   Module._load = originalLoad;
   fs.rmSync(userData, { recursive: true, force: true });
 });
@@ -199,4 +236,36 @@ test("Corti's own refusal and its no-verdict failures reach the panel, never rem
   } finally {
     tokenAnswer = async () => "token";
   }
+});
+
+test("a check of our own server uses the license, never a key saved for another one", async (t) => {
+  t.after(() => {
+    titaniumLicense = null;
+  });
+  const check = async (config) => {
+    probes.length = 0;
+    await handlers.get("test-provider-connection")({ sender: {} }, config);
+    return probes[0]?.apiKey;
+  };
+
+  titaniumLicense = "key/license.sig";
+  assert.equal(
+    await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-other-server" }),
+    "key/license.sig"
+  );
+  const noScheme = OUR_STT.replace("https://", "");
+  assert.equal(
+    await check({ provider: "custom", baseUrl: noScheme, apiKey: "sk-other-server" }),
+    "key/license.sig"
+  );
+  titaniumLicense = null;
+  assert.equal(await check({ provider: "custom", baseUrl: OUR_STT, apiKey: "sk-signed-out" }), "");
+  assert.equal(
+    await check({
+      provider: "custom",
+      baseUrl: "https://stt.example.test/v1",
+      apiKey: "sk-theirs",
+    }),
+    "sk-theirs"
+  );
 });

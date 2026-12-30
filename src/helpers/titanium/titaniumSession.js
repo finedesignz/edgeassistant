@@ -108,6 +108,9 @@ class TitaniumSession extends EventEmitter {
     const url = this.buildSignIn();
     this.lastError = null;
     const attempt = this.pending;
+    // Before the browser opens, so a retry clears the last failure from the screen and
+    // the same failure again reads as a new one.
+    this.emit("changed", this.getState());
     try {
       await this.openExternal(url);
     } catch (error) {
@@ -116,7 +119,6 @@ class TitaniumSession extends EventEmitter {
       this.pending = null;
       return { started: false, error: this.fail("browser_open_failed", error).error };
     }
-    this.emit("changed", this.getState());
     return { started: true };
   }
 
@@ -229,6 +231,7 @@ class TitaniumSession extends EventEmitter {
       license: status.license ?? null,
       reason: status.reason ?? null,
       pending: Boolean(this.pending && this.pending.expiresAt > this.now()),
+      attempt: this.generation,
       error: this.lastError,
     };
   }
@@ -250,8 +253,13 @@ class TitaniumSession extends EventEmitter {
     this.pending = null;
     this.lastError = null;
     this.removeFile();
+    this.removeFile(this.tempPath());
     this.emit("changed", this.getState());
     return this.getState();
+  }
+
+  tempPath() {
+    return `${this.filePath}.tmp`;
   }
 
   removeFile(filePath = this.filePath) {
@@ -264,7 +272,7 @@ class TitaniumSession extends EventEmitter {
     if (!this.session || !this.filePath) return;
     // Written beside the real file and renamed, so a write that stops halfway
     // can't damage the earlier one.
-    const tempPath = `${this.filePath}.tmp`;
+    const tempPath = this.tempPath();
     try {
       const data = this.encrypt(JSON.stringify(this.session));
       if (data) {
@@ -286,6 +294,8 @@ class TitaniumSession extends EventEmitter {
   }
 
   load() {
+    // A write cut off by a crash or power loss leaves its copy of the session behind.
+    if (this.filePath) this.removeFile(this.tempPath());
     try {
       if (!this.filePath || !this.fs.existsSync(this.filePath)) return this.getState();
       const raw = this.decrypt(this.fs.readFileSync(this.filePath));

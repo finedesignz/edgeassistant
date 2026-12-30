@@ -6,9 +6,9 @@ project_code: TIWH
 current_phase: 7
 current_phase_name: "Connectors on Titanium accounts"
 status: milestone_complete_with_gaps
-last_updated: "2026-11-20"
-last_activity: 2026-11-20
-last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, AUTH-01 dev/staging schemes, E2E sign-in unproven"
+last_updated: "2026-12-24"
+last_activity: 2026-12-24
+last_activity_desc: "Phases 1-7 merged; v1.10.5 signed draft release; open gaps: 06-03 blocked (gate 4), 06-04 partial, E2E sign-in unproven"
 progress:
   total_phases: 7
   completed_phases: 7
@@ -32,15 +32,16 @@ See: .planning/PROJECT.md (updated 2026-11-08)
 - Phase 6 production proof (2026-11-20, https://stt.titaniumlabs.us, Coolify deploy xgi4idzkb1hny6prghtlazeb): `/healthz` 200, `verify-stream-segments` PASS, `verify-chat-completions` PASS, web search 200, OAuth relay 302 (valid state) / 400 (malformed). See `phases/06-hosted-services/06-04-SUMMARY.md`.
 - Phase 8 (LLM subscription connect) merged with caveats: 08-04 partial, see `phases/08-llm-subscription-connect/08-VERIFICATION.md` UNVERIFIED list.
 - Release: v1.10.5 signed DRAFT on `finedesignz/edgeassistant`.
+- Upstream: synced to v1.12.8 (2026-12-24), one release per PR, each as a merge commit. Nothing was left at that date.
+- v1.12.0 fork choices: organization policy resolves as a guest's (`src/helpers/forkPolicyScope.js`); live model-list updates from OpenWhispr are off (`MODEL_REGISTRY_UPDATES` in `fork.config.json`), the bundled list ships with each release; creator links and the Settings workspace switcher are cloud-only features.
 - stt-api prod fix kept: `limits_memory` 4096m (was 256m below the 2048m reservation).
 
 ## Open gaps
 
 - 06-03 own OAuth clients (Google, Microsoft, Slack, Linear): BLOCKED at 12b gate 4; Pass items `edgeassistant-oauth-{google,entra,slack,linear}` absent (confirmed 2026-11-20 with `pass-keys`). Build ships without client ids; calendars show Connect without client ids. FEAT-03 unmet, FEAT-02 end-to-end unproven. See `06-03-SUMMARY.md`.
 - 06-04 not run: Slack/Linear/Google/Microsoft end-to-end OAuth, signed build with client ids, packaged-app web search turn. `verify-http-api` and `verify-scribe` are local-engine gates, not run against prod by design.
-- AUTH-01 open item: `titaniumwhisper-dev://auth` and `titaniumwhisper-staging://auth` not yet allowed in the titanium-licensing app row (memlog request 1795213470930-0).
 - End-to-end sign-in round trip and dictation with a real license key in the packaged app: UNPROVEN (needs a test license key).
-- Phase 1 criterion 3 PARTIAL: Windows-only test failures (21 in the `test-windows` job on 2026-12-24). The `extractArchive` one was a product bug (inherited PowerShell 7 `PSModulePath`), fixed in PR #51. The rest are test portability: POSIX paths, Linux/macOS-only code, a mocked child without a pid, temp-dir cleanup.
+- Phase 1 criterion 3 MET on 2026-12-24: the four `test-windows` shards all passed on PR #63 (c55d26bf). The earlier 20-odd Windows-only failures were in upstream tests and cleared with the v1.12.8 merge; the last one was a flaky refresh timer, fixed in PR #63. The `extractArchive` product bug was fixed in PR #51.
 
 ## Blockers / External dependencies
 

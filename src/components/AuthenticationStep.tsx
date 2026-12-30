@@ -1,3 +1,4 @@
+import CreatorLinkField from "./CreatorLinkField";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -22,7 +23,10 @@ import ForgotPasswordView from "./ForgotPasswordView";
 import { CompactOnboardingFrame } from "./onboarding/OnboardingShell";
 import { useTitaniumAuth } from "../hooks/useTitaniumAuth";
 import { TITANIUM_ENABLED } from "../config/forkRuntime";
-import { resolveAuthStepMode } from "../helpers/titanium/titaniumOnboardingPolicy.js";
+import {
+  resolveAuthStepMode,
+  titaniumErrorKey,
+} from "../helpers/titanium/titaniumOnboardingPolicy.js";
 import {
   RESUME_DRAFT_PERSIST_DELAY_MS,
   type OnboardingAuthDraft,
@@ -49,16 +53,6 @@ interface AuthenticationStepProps {
 }
 
 type SsoDiscovery = OnboardingSsoDiscoveryDraft;
-
-// Mirrors the keys under titaniumAccount.errors; anything else renders as "generic".
-const TITANIUM_ERROR_KEYS: Record<string, true> = {
-  state_mismatch: true,
-  no_pending_sign_in: true,
-  exchange_unreachable: true,
-  invalid_code_verifier: true,
-  token_not_found: true,
-  app_mismatch: true,
-};
 
 const EXISTING_ACCOUNT_ERROR_CODES = new Set([
   "USER_ALREADY_EXISTS",
@@ -90,7 +84,7 @@ function ProviderTile({
       className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-[var(--onboarding-surface-secondary)] px-2 py-2 text-[var(--onboarding-text-primary)] transition-colors hover:bg-[var(--onboarding-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--onboarding-accent)_40%,transparent)] disabled:pointer-events-none disabled:opacity-100"
     >
       {loading ? (
-        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        <Loader2 className="size-4 animate-spin text-secondary" />
       ) : (
         <Icon className="size-4" />
       )}
@@ -181,6 +175,11 @@ export default function AuthenticationStep({
   const [oauthProtocolRegistered, setOauthProtocolRegistered] = useState(true);
 
   const needsVerificationRef = useRef(false);
+  const isExchangingRef = useRef(false);
+  const pendingBrowserSignInRef = useRef<
+    { kind: "social"; provider: SocialProvider } | { kind: "sso" } | null
+  >(null);
+  const focusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     window.electronAPI
@@ -227,10 +226,12 @@ export default function AuthenticationStep({
   useEffect(() => {
     if (isSocialLoading === null && !isSSOLoading) return;
 
-    let timeout: ReturnType<typeof setTimeout>;
-
     const handleFocus = () => {
-      timeout = setTimeout(() => {
+      if (isExchangingRef.current) return;
+      if (focusTimeoutRef.current) clearTimeout(focusTimeoutRef.current);
+      focusTimeoutRef.current = setTimeout(() => {
+        focusTimeoutRef.current = null;
+        if (isExchangingRef.current) return;
         setIsSocialLoading(null);
         setIsSSOLoading(false);
       }, 1000);
@@ -239,18 +240,59 @@ export default function AuthenticationStep({
     window.addEventListener("focus", handleFocus);
     return () => {
       window.removeEventListener("focus", handleFocus);
-      clearTimeout(timeout);
+      if (focusTimeoutRef.current) {
+        clearTimeout(focusTimeoutRef.current);
+        focusTimeoutRef.current = null;
+      }
     };
   }, [isSocialLoading, isSSOLoading]);
 
+  useEffect(() => {
+    const unsubscribe = window.electronAPI?.onBrowserSignInStatus?.((event) => {
+      if (!pendingBrowserSignInRef.current && !isExchangingRef.current) return;
+      if (event.status === "exchanging") {
+        isExchangingRef.current = true;
+        if (focusTimeoutRef.current) {
+          clearTimeout(focusTimeoutRef.current);
+          focusTimeoutRef.current = null;
+        }
+        const pending = pendingBrowserSignInRef.current;
+        if (pending?.kind === "social") {
+          setIsSocialLoading(pending.provider);
+        } else if (pending?.kind === "sso") {
+          setIsSSOLoading(true);
+        }
+        return;
+      }
+      pendingBrowserSignInRef.current = null;
+      isExchangingRef.current = false;
+      if (focusTimeoutRef.current) {
+        clearTimeout(focusTimeoutRef.current);
+        focusTimeoutRef.current = null;
+      }
+      setIsSocialLoading(null);
+      setIsSSOLoading(false);
+      if (event.status === "failed") {
+        setError(t("auth.errors.generic"));
+      }
+    });
+    return () => {
+      pendingBrowserSignInRef.current = null;
+      isExchangingRef.current = false;
+      unsubscribe?.();
+    };
+  }, [t]);
+
   const handleSocialSignIn = useCallback(
     async (provider: SocialProvider) => {
+      pendingBrowserSignInRef.current = { kind: "social", provider };
       setIsSocialLoading(provider);
       setError(null);
 
       const result = await signInWithSocial(provider);
 
       if (result.error) {
+        pendingBrowserSignInRef.current = null;
         setError(
           result.error.message ||
             t("auth.errors.failedProviderSignIn", {
@@ -269,12 +311,14 @@ export default function AuthenticationStep({
         setError(t("auth.sso.emailRequired"));
         return;
       }
+      pendingBrowserSignInRef.current = { kind: "sso" };
       setIsSSOLoading(true);
       setError(null);
 
       const result = await signInWithSSO(value.trim());
 
       if (result.error) {
+        pendingBrowserSignInRef.current = null;
         setError(result.error.message || t("auth.sso.failed"));
         setIsSSOLoading(false);
       }
@@ -310,6 +354,7 @@ export default function AuthenticationStep({
       if (!data) {
         // No discovery endpoint on this auth server — default to sign-up; an
         // existing email is still caught by the duplicate check at sign-up.
+        pendingBrowserSignInRef.current = null;
         setAuthMode("sign-up");
         return;
       }
@@ -323,6 +368,7 @@ export default function AuthenticationStep({
         if (discovery.required) await startSSOSignIn(email);
         return;
       }
+      pendingBrowserSignInRef.current = null;
       setAuthMode(data.exists ? "sign-in" : "sign-up");
     } catch (err) {
       logger.error("Error checking user existence", err, "auth");
@@ -347,6 +393,7 @@ export default function AuthenticationStep({
         return;
       }
 
+      pendingBrowserSignInRef.current = null;
       setIsSubmitting(true);
       setError(null);
 
@@ -407,6 +454,7 @@ export default function AuthenticationStep({
   );
 
   const handleBack = useCallback(() => {
+    pendingBrowserSignInRef.current = null;
     setAuthMode(null);
     setSsoDiscovery(null);
     setPassword("");
@@ -415,6 +463,7 @@ export default function AuthenticationStep({
   }, []);
 
   const handleForgotPassword = useCallback(() => {
+    pendingBrowserSignInRef.current = null;
     setForgotPasswordOpen(true);
     setError(null);
   }, []);
@@ -438,16 +487,13 @@ export default function AuthenticationStep({
 
   // No hosted OpenWhispr auth, but the fork signs in through Titanium.
   if (authStepMode === "titanium") {
-    const titaniumError = titanium.error
-      ? t(
-          `titaniumAccount.errors.${titanium.error in TITANIUM_ERROR_KEYS ? titanium.error : "generic"}`
-        )
-      : null;
+    const errorKey = titaniumErrorKey(titanium.error);
+    const titaniumError = errorKey ? t(errorKey) : null;
     return (
       <CompactOnboardingFrame embedded={embedded}>
         <div className={`${frameInset("pt-48")} text-center`}>
           <h1 className={titleClass}>{t("auth.welcomeTitle")}</h1>
-          <p className="mt-3 text-base text-muted-foreground">
+          <p className="mt-3 text-base text-secondary">
             {titanium.signedIn
               ? t("auth.titanium.signedInAs", { email: titanium.email ?? "" })
               : t("auth.titanium.subtitle")}
@@ -455,7 +501,7 @@ export default function AuthenticationStep({
           {titaniumError && (
             <div
               role="alert"
-              className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive"
+              className="mt-4 rounded-xl border border-red-solid/20 bg-red-solid/5 p-3 text-sm text-red-solid"
             >
               {titaniumError}
             </div>
@@ -471,7 +517,7 @@ export default function AuthenticationStep({
                 {titanium.pending ? t("titaniumAccount.signInAgain") : t("auth.titanium.signIn")}
               </Button>
               {titanium.pending && (
-                <p className="mt-2 text-sm text-muted-foreground">
+                <p className="mt-2 text-sm text-secondary">
                   {t("titaniumAccount.signedOut.pending")}
                 </p>
               )}
@@ -493,8 +539,8 @@ export default function AuthenticationStep({
       <CompactOnboardingFrame embedded={embedded}>
         <div className={`${frameInset("pt-48")} text-center`}>
           <h1 className={titleClass}>{t("auth.welcomeTitle")}</h1>
-          <p className="mt-3 text-base text-muted-foreground">{t("auth.welcomeSubtitle")}</p>
-          <div className="mt-8 rounded-xl border border-warning/20 bg-warning/5 p-3 text-sm text-warning">
+          <p className="mt-3 text-base text-secondary">{t("auth.welcomeSubtitle")}</p>
+          <div className="mt-8 rounded-xl border border-amber-solid/20 bg-amber-solid/5 p-3 text-sm text-amber">
             {t("auth.cloudNotConfigured")}
           </div>
           {onContinueWithoutAccount && (
@@ -602,15 +648,15 @@ export default function AuthenticationStep({
           </button>
 
           {!oauthProtocolRegistered && (
-            <p className="mt-3 text-center text-xs leading-tight text-muted-foreground/80">
+            <p className="mt-3 text-center text-xs leading-tight text-secondary/80">
               {t("auth.social.protocolUnavailable")}
             </p>
           )}
 
           {error && (
-            <div className="mt-3 flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-start">
-              <AlertCircle className="size-3.5 shrink-0 text-destructive" />
-              <p className="text-xs text-destructive">{error}</p>
+            <div className="mt-3 flex items-center gap-2 rounded-md border border-red-solid/20 bg-red-solid/5 px-3 py-2 text-start">
+              <AlertCircle className="size-3.5 shrink-0 text-red-solid" />
+              <p className="text-xs text-red">{error}</p>
             </div>
           )}
         </div>
@@ -625,20 +671,20 @@ export default function AuthenticationStep({
           <button
             type="button"
             onClick={handleBack}
-            className="flex items-center gap-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="flex items-center gap-0.5 text-xs text-secondary transition-colors hover:text-primary"
           >
             <ArrowLeft className="h-3 w-3 rtl:rotate-180" />
             {t("auth.common.back")}
           </button>
 
           <div className="pb-1 text-center">
-            <p dir="ltr" className="mb-2 text-sm leading-tight text-muted-foreground/70">
+            <p dir="ltr" className="mb-2 text-sm leading-tight text-secondary/70">
               {email}
             </p>
-            <p className="text-lg font-semibold leading-tight tracking-tight text-foreground">
+            <p className="text-lg font-semibold leading-tight tracking-tight text-primary">
               {t("auth.sso.companySignInTitle")}
             </p>
-            <p className="mt-1 text-xs leading-snug text-muted-foreground">
+            <p className="mt-1 text-xs leading-snug text-secondary">
               <BidiInterpolatedText
                 text={t(
                   ssoDiscovery.required
@@ -672,9 +718,10 @@ export default function AuthenticationStep({
               type="button"
               variant="ghost"
               size="sm"
-              className="w-full font-normal text-muted-foreground"
+              className="w-full font-normal text-secondary"
               disabled={isSSOLoading}
               onClick={() => {
+                pendingBrowserSignInRef.current = null;
                 setSsoDiscovery(null);
                 setAuthMode(ssoDiscovery.exists ? "sign-in" : "sign-up");
               }}
@@ -684,9 +731,9 @@ export default function AuthenticationStep({
           )}
 
           {error && (
-            <div className="flex items-center gap-1.5 rounded border border-destructive/20 bg-destructive/5 px-2.5 py-1.5">
-              <AlertCircle className="h-3 w-3 shrink-0 text-destructive" />
-              <p className="text-xs leading-snug text-destructive">{error}</p>
+            <div className="flex items-center gap-1.5 rounded border border-red-solid/20 bg-red-solid/5 px-2.5 py-1.5">
+              <AlertCircle className="h-3 w-3 shrink-0 text-red-solid" />
+              <p className="text-xs leading-snug text-red">{error}</p>
             </div>
           )}
         </div>
@@ -732,6 +779,7 @@ export default function AuthenticationStep({
             </button>
           )}
 
+          <CreatorLinkField />
           <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-start">
             <label className="block space-y-2">
               <span className="text-xs text-[var(--onboarding-text-secondary)]">
@@ -780,9 +828,9 @@ export default function AuthenticationStep({
             </label>
 
             {error && (
-              <div className="px-2.5 py-1.5 rounded bg-destructive/5 border border-destructive/20 flex items-center gap-1.5">
-                <AlertCircle className="w-3 h-3 text-destructive shrink-0" />
-                <p className="text-xs text-destructive leading-snug">{error}</p>
+              <div className="px-2.5 py-1.5 rounded bg-red-solid/5 border border-red-solid/20 flex items-center gap-1.5">
+                <AlertCircle className="w-3 h-3 text-red-solid shrink-0" />
+                <p className="text-xs text-red leading-snug">{error}</p>
               </div>
             )}
 
@@ -873,6 +921,7 @@ export default function AuthenticationStep({
           {t("auth.welcomeSubtitle")}
         </p>
 
+        <CreatorLinkField />
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -923,15 +972,15 @@ export default function AuthenticationStep({
         </div>
 
         {!oauthProtocolRegistered && (
-          <p className="mt-2 text-center text-xs leading-tight text-muted-foreground/80">
+          <p className="mt-2 text-center text-xs leading-tight text-secondary/80">
             {t("auth.social.protocolUnavailable")}
           </p>
         )}
 
         {error && (
-          <div className="mt-2 flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-start">
-            <AlertCircle className="size-3.5 shrink-0 text-destructive" />
-            <p className="text-xs text-destructive">{error}</p>
+          <div className="mt-2 flex items-center gap-2 rounded-md border border-red-solid/20 bg-red-solid/5 px-3 py-2 text-start">
+            <AlertCircle className="size-3.5 shrink-0 text-red-solid" />
+            <p className="text-xs text-red">{error}</p>
           </div>
         )}
 

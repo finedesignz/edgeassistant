@@ -77,7 +77,7 @@ test("meeting mode: bearer header, stt-segments subprotocol, 16 kHz frames, orde
     const samples = server.seen.frames.reduce((sum, frame) => sum + frame.length / 2, 0);
     assert.ok(Math.abs(samples - 3200) <= 3, `expected about 3200 samples, got ${samples}`);
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 
@@ -104,7 +104,7 @@ test("meeting mode: bearer header, stt-segments subprotocol, 16 kHz frames, orde
     assert.deepEqual(readerFinals, ["hello there", "hello there second one"]);
     assert.deepEqual(reader.completedSegments, ["hello there", "second one"]);
   } finally {
-    await reader.disconnect(false);
+    await reader.disconnect({ commit: false });
     await ordered.close();
   }
 });
@@ -220,7 +220,7 @@ test("an error frame reaches onError", async () => {
     assert.equal(error.message, "stream pool is full");
     assert.equal(error.code, "busy");
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 });
@@ -255,7 +255,7 @@ test("preview mode: no subprotocol, cumulative partial frames reach onPartialTra
     await until(() => server.seen.frames.length === 1, "preview audio frame");
     assert.equal(server.seen.frames[0].length, 3200);
   } finally {
-    await client.disconnect(false);
+    await client.disconnect({ commit: false });
     await server.close();
   }
 });
@@ -334,6 +334,72 @@ test("cancelling while the handshake is in flight rejects the connect and arms n
     assert.equal(client.keepAliveInterval, null);
     assert.equal(client.isConnected, false);
   } finally {
+    await server.close();
+  }
+});
+
+test("a key the socket refuses to send rejects the connect and leaves no timer behind", async () => {
+  const server = await startMockServer();
+  const client = new SttApiStreaming();
+
+  try {
+    // An illegal header character makes the WebSocket constructor itself throw.
+    await assert.rejects(client.connect({ baseUrl: server.baseUrl, token: "bad\nkey" }));
+    assert.equal(client.connectionTimeout, null);
+    assert.equal(client.ws, null);
+  } finally {
+    client.cleanup();
+    await server.close();
+  }
+});
+
+test("a frame still in flight when the stream is dropped reaches nobody", async () => {
+  let serverSocket;
+  const server = await startMockServer({
+    onConnection: (socket) => {
+      serverSocket = socket;
+    },
+  });
+  const client = new SttApiStreaming();
+  const heard = [];
+  client.onPartialTranscript = (text) => heard.push(text);
+  client.onFinalTranscript = (text) => heard.push(text);
+
+  try {
+    await client.connect({ baseUrl: server.baseUrl, token: "k", sampleRate: 24000 });
+    await until(() => serverSocket, "server socket");
+    const old = client.ws;
+    const closed = once(old, "close");
+    // Sent before the server learns that the client is closing (sign-out, account switch).
+    send(serverSocket, { type: "segment", index: 0, text: "previous account", final: true });
+    await client.disconnect({ commit: false });
+    await closed;
+    assert.deepEqual(heard, []);
+    assert.deepEqual(client.completedSegments, []);
+  } finally {
+    await server.close();
+  }
+});
+
+test("the old socket closing leaves the connection that replaced it alone", async () => {
+  const server = await startMockServer();
+  const client = new SttApiStreaming();
+  const lost = [];
+  client.onConnectionLost = (error) => lost.push(error.message);
+
+  try {
+    await client.connect({ baseUrl: server.baseUrl, token: "k", sampleRate: 24000 });
+    const old = client.ws;
+    // Hold the close back until the second connection is up.
+    const listeners = old.listeners("close");
+    old.removeAllListeners("close");
+    await client.disconnect({ commit: false });
+    await client.connect({ baseUrl: server.baseUrl, token: "k", sampleRate: 24000 });
+    for (const listener of listeners) listener.call(old, 1000, Buffer.from(""));
+    assert.equal(client.isConnected, true);
+    assert.deepEqual(lost, []);
+  } finally {
+    await client.disconnect({ commit: false });
     await server.close();
   }
 });

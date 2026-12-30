@@ -33,7 +33,7 @@ const MOUNT_SITES = [
   {
     file: "src/components/ControlPanel.tsx",
     id: "teamJoin",
-    anchor: "isSignedIn && !invitationToken",
+    anchor: "user?.emailVerified !== false",
   },
   // InsightsView computes the gate once (leaderboardVisible); the trigger, the content and
   // the active tab all render under it.
@@ -59,7 +59,7 @@ const MOUNT_SITES = [
     anchor: 'label={t("settingsPage.privacy.insightsSync")}',
   },
   {
-    file: "src/components/SettingsPage.tsx",
+    file: "src/components/settings/WorkspaceBillingCard.tsx",
     id: "enterpriseCheckout",
     anchor: "<EnterpriseCheckoutDialog",
   },
@@ -74,6 +74,41 @@ const MOUNT_SITES = [
     id: "shareLink",
     anchor: "syncAndShare",
   },
+  // DictionaryView derives the picker, the locked panel and the shared lists from `access`,
+  // which this call makes "unavailable" in a fork build.
+  {
+    file: "src/components/DictionaryView.tsx",
+    id: "sharedDictionary",
+    anchor: "signedIn: cloudFeatureVisible(",
+  },
+  {
+    file: "src/components/ControlPanel.tsx",
+    id: "sharedDictionary",
+    anchor: "<SharedDictionaryArrivalToastListener",
+  },
+  {
+    file: "src/components/ControlPanel.tsx",
+    id: "enterpriseAudio",
+    anchor: "claimEnterpriseAudioTest",
+  },
+  {
+    file: "src/components/SettingsPage.tsx",
+    id: "enterpriseAudio",
+    anchor: "<EnterpriseAudioSettings",
+  },
+  {
+    file: "src/components/settings/MeetingSettings.tsx",
+    id: "enterpriseAudio",
+    anchor: "<EnterpriseAudioSettings",
+  },
+  {
+    file: "src/components/settings/UploadSettings.tsx",
+    id: "enterpriseAudio",
+    anchor: "<EnterpriseAudioSettings",
+  },
+  // SettingsModal computes the gate once (showSwitcher) for both header sizes.
+  { file: "src/components/SettingsModal.tsx", id: "workspaceSwitcher", anchor: "showSwitcher" },
+  { file: "src/components/CreatorLinkField.tsx", id: "affiliate", anchor: "!state.enabled" },
   { file: "src/utils/signInCloudNudge.ts", id: "signInCloudNudge", anchor: "NaN" },
 ];
 
@@ -123,7 +158,10 @@ test("every mount-site file passes CLOUD_ENABLED (not the OpenWhispr session) to
 //     with no API URL the cloud step is skipped, and there is no UI toggle for it.
 test("developer integrations and cloud-only settings sections stay hidden in a fork build", () => {
   const sections = read("src/config/cloudSections.ts");
-  assert.match(sections, /CLOUD_ONLY_SECTIONS[^\n]*"account"[^\n]*"plansBilling"[^\n]*"workspace"/);
+  assert.match(
+    sections,
+    /CLOUD_ONLY_SECTIONS[^=]*= \[[^\]]*"account"[^\]]*"plansBilling"[^\]]*"workspace"/
+  );
   const integrations = read("src/components/integrations/integrationsSections.ts");
   assert.match(integrations, /CLOUD_ENABLED/);
 });

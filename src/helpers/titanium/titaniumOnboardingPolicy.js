@@ -19,6 +19,51 @@ export function resolveAuthStepMode({ authConfigured, titaniumEnabled }) {
   return titaniumEnabled ? "titanium" : "unconfigured";
 }
 
+// Mirrors the keys under titaniumAccount.errors; any other code reads as "generic".
+const TITANIUM_ERROR_CODES = new Set([
+  "browser_open_failed",
+  "state_mismatch",
+  "no_pending_sign_in",
+  "exchange_unreachable",
+  "invalid_code_verifier",
+  "token_not_found",
+  "app_mismatch",
+]);
+
+/** The translation key for a failed Titanium sign-in, or null when there is no failure. */
+export function titaniumErrorKey(error) {
+  if (!error) return null;
+  return `titaniumAccount.errors.${TITANIUM_ERROR_CODES.has(error) ? error : "generic"}`;
+}
+
+/**
+ * Follows one sign-in attempt for a surface that is gone by the time the browser answers.
+ * Start with watchTitaniumSignIn(state) right before signing in, then feed every state:
+ * `next = stepSignInWatch(next.watch, state)`. `failure` is the error to report, once per
+ * failure; `watch` is null when there is nothing left to follow. "Signed in" alone does
+ * not end an attempt: a user without a license is already signed in when it starts.
+ */
+export function watchTitaniumSignIn(state) {
+  return { from: state.attempt, attempt: null, signedInAt: state.signedInAt, reported: null };
+}
+
+export function stepSignInWatch(watch, state) {
+  if (!watch) return { watch: null, failure: null };
+  if (watch.attempt === null && state.attempt === watch.from) return { watch, failure: null };
+  const attempt = watch.attempt ?? state.attempt;
+  // A newer sign-in started elsewhere, or a sign-out, replaced this one.
+  if (state.attempt !== attempt) return { watch: null, failure: null };
+  if (state.error) {
+    // A stale browser tab can fail while the right one may still answer.
+    return {
+      watch: state.pending ? { ...watch, attempt, reported: state.error } : null,
+      failure: state.error === watch.reported ? null : state.error,
+    };
+  }
+  const completed = state.signedIn && state.signedInAt !== watch.signedInAt;
+  return { watch: completed ? null : { ...watch, attempt }, failure: null };
+}
+
 /** Whether onboarding may show the auth step instead of forcing the guest path. */
 export function shouldOfferAuthStep({ cloudEnabled, titaniumEnabled }) {
   return Boolean(cloudEnabled || titaniumEnabled);

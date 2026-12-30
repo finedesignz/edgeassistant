@@ -43,12 +43,23 @@ test("no workflow defaults a build variable to an OpenWhispr-hosted URL", () => 
 });
 
 const UPSTREAM_ONLY = {
-  "release.yml": ["tests", "build-linux", "build-windows", "build-macos"],
+  "release.yml": [
+    "prepare",
+    "quality",
+    "tests",
+    "build-linux",
+    "build-windows",
+    "build-macos",
+    "publish",
+  ],
+  "sign-llama-vulkan-windows.yml": ["sign-and-publish"],
   "update-winget.yml": ["update-winget"],
   "update-nix.yml": ["update-nix"],
   "llm-canary.yml": ["canary"],
   "stt-canary.yml": ["canary"],
   "build-and-notarize.yml": ["build-linux", "build-macos"],
+  "model-registry.yml": ["changes", "validate", "status"],
+  "model-registry-publish.yml": ["check", "publish"],
   "mobile-ci.yml": ["changes", "lockfile", "checks", "native-transport", "mobile-status"],
 };
 

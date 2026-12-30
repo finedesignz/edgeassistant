@@ -8,11 +8,14 @@ test("the registry lists exactly the dropped cloud features", async () => {
   assert.deepEqual(
     [...CLOUD_ONLY_FEATURES].sort(),
     [
+      "affiliate",
       "cloudBackup",
+      "enterpriseAudio",
       "enterpriseCheckout",
       "leaderboard",
       "referral",
       "shareLink",
+      "sharedDictionary",
       "signInCloudNudge",
       "teamJoin",
       "upgradePrompt",

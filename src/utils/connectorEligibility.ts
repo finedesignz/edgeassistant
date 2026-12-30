@@ -86,8 +86,14 @@ export function isCalendarOAuthConfigured(
 
 /**
  * Whether the Home "Connect your calendar" card is shown: only once main has
- * answered and at least one calendar OAuth client is in this build.
+ * answered and at least one calendar can connect: a Google or Outlook OAuth client is in
+ * this build, or this is a Mac, where Apple Calendar needs none.
  */
-export function shouldShowCalendarConnectCard(configured: CalendarOAuthConfigured | null): boolean {
-  return configured !== null && (configured.google || configured.microsoft);
+export function shouldShowCalendarConnectCard(
+  configured: CalendarOAuthConfigured | null,
+  platform?: string
+): boolean {
+  return (
+    configured !== null && (configured.google || configured.microsoft || platform === "darwin")
+  );
 }

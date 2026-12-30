@@ -142,14 +142,7 @@ async function runChat(t, config, { onTools, throwAfterApproval }) {
     chatAgentDisableThinking: true,
     isSignedIn: config.openWhisprSignedIn,
   });
-  // The Titanium hook reads its state asynchronously from main; let it settle.
-  const { getTitaniumAuthState } = await vite.ssrLoadModule("/hooks/useTitaniumAuth.ts");
-  getTitaniumAuthState();
-  const expected = Boolean(config.titanium?.signedIn);
-  for (let i = 0; i < 200 && getTitaniumAuthState().signedIn !== expected; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.equal(getTitaniumAuthState().signedIn, expected, "Titanium state settled");
+  // Nothing reads the Titanium state first, as in the assistant window: the send itself waits.
 
   const { useChatStreaming } = await vite.ssrLoadModule("/components/chat/useChatStreaming.ts");
   const reasoningService = (await vite.ssrLoadModule("/services/ReasoningService.ts")).default;

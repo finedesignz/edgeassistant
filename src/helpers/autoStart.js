@@ -2,27 +2,34 @@
 // macOS and Windows; on Linux it does nothing, so an XDG autostart entry stands in
 // (linuxAutostart.js). Decisions live in autoStartPolicy.js.
 
+const path = require("path");
 const { app } = require("electron");
 const linuxAutostart = require("./linuxAutostart");
 const {
-  getLoginItemArgs,
+  getLoginItemOptions,
   resolveLoginItemWrite,
   needsDevLoginItemRemoval,
   resolveAutoStartState,
   needsHiddenFlagMigration,
+  getUserLaunchItemNames,
+  getNonCanonicalUserLaunchItemNames,
+  getDuplicateMigratedLaunchItemNames,
   wasLaunchedHidden,
+  getRelaunchOptions,
+  getRelaunchWaiter,
 } = require("./autoStartPolicy");
 
 const isLinux = () => process.platform === "linux";
 
 function readLoginItemSettings() {
-  return app.getLoginItemSettings({ args: getLoginItemArgs(process.platform) });
+  return app.getLoginItemSettings(getLoginItemOptions(process.platform, process.execPath));
 }
 
-function writeLoginItem(enabled) {
+function writeLoginItem(enabled, name) {
   app.setLoginItemSettings({
     ...resolveLoginItemWrite({ enabled, isPackaged: app.isPackaged }),
-    args: getLoginItemArgs(process.platform),
+    ...getLoginItemOptions(process.platform, process.execPath),
+    ...(name ? { name } : {}),
   });
 }
 
@@ -43,6 +50,21 @@ function setAutoStartEnabled(enabled) {
     linuxAutostart.setAutostartEnabled(enabled);
     return;
   }
+  if (process.platform === "win32") {
+    if (!enabled) {
+      const existing = readLoginItemSettings();
+      writeLoginItem(false);
+      for (const name of getUserLaunchItemNames(existing)) {
+        writeLoginItem(false, name);
+      }
+      return;
+    }
+    writeLoginItem(true);
+    for (const name of getNonCanonicalUserLaunchItemNames(readLoginItemSettings())) {
+      writeLoginItem(false, name);
+    }
+    return;
+  }
   writeLoginItem(enabled);
 }
 
@@ -59,21 +81,52 @@ function wasLaunchedAtLoginHidden() {
 function syncAutoStartEntry() {
   if (isLinux()) return linuxAutostart.syncAutostartEntry();
 
-  const loginItemSettings = readLoginItemSettings();
-  if (needsDevLoginItemRemoval({ isPackaged: app.isPackaged, loginItemSettings })) {
+  const beforeSettings = readLoginItemSettings();
+  if (needsDevLoginItemRemoval({ isPackaged: app.isPackaged, loginItemSettings: beforeSettings })) {
     writeLoginItem(false);
     return true;
   }
   if (!app.isPackaged) return false;
-  if (!needsHiddenFlagMigration({ platform: process.platform, loginItemSettings })) return false;
+  if (
+    !needsHiddenFlagMigration({ platform: process.platform, loginItemSettings: beforeSettings })
+  ) {
+    return false;
+  }
 
   writeLoginItem(true);
+  if (process.platform === "win32") {
+    const afterSettings = readLoginItemSettings();
+    for (const name of getDuplicateMigratedLaunchItemNames({ beforeSettings, afterSettings })) {
+      writeLoginItem(false, name);
+    }
+  }
   return true;
+}
+
+function scheduleRelaunch(protocol) {
+  const { launcherPath, args } = getRelaunchOptions({
+    argv: process.argv,
+    protocol,
+    appImagePath: process.env.APPIMAGE,
+  });
+  if (launcherPath) {
+    const waiter = getRelaunchWaiter({ launcherPath, args, pid: process.pid });
+    require("child_process")
+      .spawn(waiter.file, waiter.args, {
+        detached: true,
+        stdio: "ignore",
+        cwd: path.dirname(launcherPath), // never inside the directory being removed
+      })
+      .unref();
+  } else {
+    app.relaunch({ args });
+  }
 }
 
 module.exports = {
   getAutoStartState,
   setAutoStartEnabled,
+  scheduleRelaunch,
   wasLaunchedAtLoginHidden,
   syncAutoStartEntry,
 };

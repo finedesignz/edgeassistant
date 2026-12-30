@@ -15,8 +15,10 @@
   "SHARE_VIEWER_URL": "",
   "MCP_URL": "",
   "REPO_URL": "https://github.com/finedesignz/edgeassistant",
+  "ISSUES_ENABLED": false,
   "COMMUNITY_URL": "",
   "ORUKEET_BASE_URL": "",
+  "MODEL_REGISTRY_UPDATES": false,
   "DEFAULT_STT": {
     "baseUrl": "https://stt.titaniumlabs.us/v1",
     "model": "parakeet-unified-en-0.6b"

@@ -64,12 +64,10 @@ export default function LlmSubscriptionsSection() {
   return (
     <div>
       <div className="mb-5">
-        <h3 className="text-base font-normal! tracking-normal! text-foreground">
+        <h3 className="text-base font-normal! tracking-normal! text-primary">
           {t("llmSubscriptions.title")}
         </h3>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          {t("llmSubscriptions.description")}
-        </p>
+        <p className="mt-1 text-[13px] text-secondary">{t("llmSubscriptions.description")}</p>
       </div>
 
       <SettingsPanel className="mb-6">
@@ -94,7 +92,7 @@ export default function LlmSubscriptionsSection() {
                     />
                   )}
                   {!view.disabled && (
-                    <span className="text-[13px] text-muted-foreground">
+                    <span className="text-[13px] text-secondary">
                       {t(view.statusKey)}
                       {view.version
                         ? ` ${t("llmSubscriptions.version", { version: view.version })}`
@@ -154,17 +152,15 @@ export default function LlmSubscriptionsSection() {
               </SettingsRow>
 
               {has("openGuide") && (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 text-xs text-secondary">
                   {t("llmSubscriptions.install.guided")}
                 </p>
               )}
-              {view.hintKey && (
-                <p className="mt-2 text-xs text-muted-foreground">{t(view.hintKey)}</p>
-              )}
+              {view.hintKey && <p className="mt-2 text-xs text-secondary">{t(view.hintKey)}</p>}
               {view.status === "installing" && lines.length > 0 && (
                 <pre
                   dir="ltr"
-                  className="mt-2 max-h-24 overflow-auto rounded-md border border-border bg-card p-2 font-mono text-[11px] text-muted-foreground"
+                  className="mt-2 max-h-24 overflow-auto rounded-md border border-default bg-surface-primary p-2 font-mono text-[11px] text-secondary"
                 >
                   {lines.join("\n")}
                 </pre>
@@ -174,7 +170,7 @@ export default function LlmSubscriptionsSection() {
                 <div className="mt-3 space-y-2">
                   {prompt.kind === "guide" ? (
                     <>
-                      <p className="text-xs text-foreground">{t(prompt.guideKey)}</p>
+                      <p className="text-xs text-primary">{t(prompt.guideKey)}</p>
                       <CopyableCommand
                         command="agy"
                         copyLabel={t("llmSubscriptions.actions.copy")}
@@ -184,14 +180,14 @@ export default function LlmSubscriptionsSection() {
                     <>
                       {prompt.url && (
                         <div>
-                          <p className="mb-1 text-xs text-muted-foreground">
+                          <p className="mb-1 text-xs text-secondary">
                             {t(
                               prompt.kind === "claude-code"
                                 ? "llmSubscriptions.signIn.claudeInstructions"
                                 : "llmSubscriptions.signIn.deviceUrlLabel"
                             )}
                           </p>
-                          <p dir="ltr" className="break-all font-mono text-xs text-foreground">
+                          <p dir="ltr" className="break-all font-mono text-xs text-primary">
                             {prompt.url}
                           </p>
                           {prompt.canOpenUrl && (
@@ -237,7 +233,7 @@ export default function LlmSubscriptionsSection() {
                         </div>
                       )}
                       {!prompt.showCodeInput && (
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-secondary">
                           {t("llmSubscriptions.signIn.waiting")}
                         </p>
                       )}
@@ -248,17 +244,17 @@ export default function LlmSubscriptionsSection() {
 
               {signOutGuideSeat === seat && (
                 <InfoBox variant="info" className="mt-3 p-3">
-                  <p className="text-[13px] text-foreground">
+                  <p className="text-[13px] text-primary">
                     {t(signOutConfirmModel(seat).messageKey)}
                   </p>
                 </InfoBox>
               )}
               {cli.testOk[seat] && (
-                <p className="mt-2 text-[13px] text-success">{t("llmSubscriptions.testOk")}</p>
+                <p className="mt-2 text-[13px] text-green-solid">{t("llmSubscriptions.testOk")}</p>
               )}
               {errorKey && (
                 <InfoBox variant="warning" className="mt-3 p-3">
-                  <p className="text-[13px] text-foreground">{t(errorKey)}</p>
+                  <p className="text-[13px] text-primary">{t(errorKey)}</p>
                 </InfoBox>
               )}
             </SettingsPanelRow>
@@ -280,10 +276,10 @@ export default function LlmSubscriptionsSection() {
         >
           <div className="space-y-3">
             <div>
-              <p className="mb-1 text-xs text-muted-foreground">
+              <p className="mb-1 text-xs text-secondary">
                 {t("llmSubscriptions.install.urlLabel")}
               </p>
-              <p dir="ltr" className="break-all font-mono text-xs text-foreground">
+              <p dir="ltr" className="break-all font-mono text-xs text-primary">
                 {installModel.url}
               </p>
             </div>

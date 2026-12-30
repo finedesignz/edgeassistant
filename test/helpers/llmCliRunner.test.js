@@ -404,3 +404,34 @@ test("stderr keeps a multibyte character split across chunks (failure message)",
   assert.equal(result.ok, false);
   assert.ok(result.message.includes("café"), result.message);
 });
+
+test(
+  "by default a run never uses a directory another account could have made",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "llm-cli-shared-"));
+    fs.chmodSync(shared, 0o1777);
+    const planted = path.join(shared, "openwhispr-llm-cli");
+    fs.mkdirSync(planted);
+    fs.chmodSync(planted, 0o777);
+    const previous = process.env.TMPDIR;
+    process.env.TMPDIR = shared;
+    t.after(() => {
+      if (previous === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previous;
+      fs.rmSync(shared, { recursive: true, force: true });
+    });
+    let parentMode;
+    const runner = createRunner({
+      spawn: (exe, args, options) => {
+        parentMode = fs.statSync(path.dirname(options.cwd)).mode & 0o777;
+        assert.ok(!options.cwd.startsWith(planted));
+        return childProcess.spawn(exe, args, options);
+      },
+      env: { ...process.env, FAKE_CLI_MODE: "codex-ok" },
+      resolveExe: async () => ({ exe: process.execPath, args: [FAKE] }),
+    });
+    assert.equal((await runner.runStream({ seat: "codex", prompt: "hi" })).ok, true);
+    assert.equal(parentMode, 0o700);
+  }
+);

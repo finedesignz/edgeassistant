@@ -1,5 +1,13 @@
 // Settings sections that only make sense with a hosted account backend.
-export const CLOUD_ONLY_SECTIONS: readonly string[] = ["account", "plansBilling", "workspace"];
+export const CLOUD_ONLY_SECTIONS: readonly string[] = [
+  "account",
+  "plansBilling",
+  "workspace",
+  "workspaceGeneral",
+  "workspacePeople",
+  "workspaceTeamspaces",
+  "workspaceDeveloper",
+];
 
 /** Falls back to "general" when a cloud-only section is requested (deep link,
  * stale persisted state) while the hosted cloud is disabled. */

@@ -1,10 +1,10 @@
 import type { ReasoningConfig } from "../../BaseReasoningService";
-import type { DictationToneStyle } from "../../../config/toneStyle";
 
 export interface ProviderContext {
-  getApiKey(provider: string): Promise<string>;
-  getSystemPrompt(agentName: string | null, toneStyle?: DictationToneStyle | null): string;
-  getCustomDictionary(): string[];
+  /** `requestUrl`: where a "custom" key will be sent, if not the Custom cleanup endpoint. */
+  getApiKey(provider: string, requestUrl?: string): Promise<string>;
+  getSystemPrompt(agentName: string | null, config: ReasoningConfig): string;
+  getCustomDictionary(extraWords?: readonly string[]): string[];
   getPreferredLanguage(): string;
   getUiLanguage(): string;
   callChatCompletionsApi(
@@ -30,6 +30,7 @@ export interface ProviderCallParams {
   agentName: string | null;
   config: ReasoningConfig;
   ctx: ProviderContext;
+  onManagedCleanupApplied?: () => void;
 }
 
 export interface InferenceProvider {

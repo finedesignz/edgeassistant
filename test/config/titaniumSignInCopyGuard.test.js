@@ -90,6 +90,8 @@ test("fork capability text names the Titanium account or license and a visible s
   for (const text of texts) {
     for (const pattern of FORBIDDEN) assert.doesNotMatch(text, pattern);
     for (const section of CLOUD_ONLY_SECTIONS) {
+      // An old deep-link name for "workspaceGeneral"; it has no label of its own.
+      if (section === "workspace") continue;
       const label = en.settingsModal.sections[section].label;
       assert.ok(!text.includes(`→ ${label}`), `names hidden section ${section} (${label})`);
     }

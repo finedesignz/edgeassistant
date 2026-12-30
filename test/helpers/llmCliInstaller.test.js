@@ -111,12 +111,15 @@ test("valid codex install: table command, hidden, scrubbed env, progress, then r
   assert.equal(result.publisher, 'CN="OpenAI OpCo, LLC", O="OpenAI OpCo, LLC"');
   assert.ok(progress.every((e) => e.type === "install-progress" && e.seat === "codex"));
   assert.ok(!JSON.stringify(progress).includes("abcdefghijklmnop"));
-  assert.ok(progress.some((e) => e.line.includes("publisher: CN=\"OpenAI OpCo")));
+  assert.ok(progress.some((e) => e.line.includes('publisher: CN="OpenAI OpCo')));
   assert.deepEqual(h.applied[0].slice(0, 2), ["codex", "INSTALL_START"]);
 });
 
 test("one install per seat runs at a time; the kept lines are capped at 200", async () => {
-  const h = makeHarness({ exe: "C:\\codex.exe", signature: { Status: "Valid", Subject: 'CN="OpenAI OpCo, LLC"' } });
+  const h = makeHarness({
+    exe: "C:\\codex.exe",
+    signature: { Status: "Valid", Subject: 'CN="OpenAI OpCo, LLC"' },
+  });
   const url = policy.installSpec("codex", "win32").url;
   const first = h.installer.install({ seat: "codex", consentedUrl: url });
   await new Promise((r) => setImmediate(r));
@@ -224,7 +227,9 @@ test("codex and agy publisher checks are enforced: wrong publisher is signature-
       finishOk(h);
       assert.equal((await pending).code, "signature-invalid", seat);
     }
-    const ok = makeHarness({ signature: { Status: "Valid", Subject: `CN="${publisher}", O="${publisher}"` } });
+    const ok = makeHarness({
+      signature: { Status: "Valid", Subject: `CN="${publisher}", O="${publisher}"` },
+    });
     const pending = ok.installer.install({
       seat,
       consentedUrl: policy.installSpec(seat, "win32").url,
